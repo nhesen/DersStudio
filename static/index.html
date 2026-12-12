@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DərsStudio · Video və səs</title>
+<link rel="icon" href="/static/mark.svg"><link rel="stylesheet" href="/static/studio.css">
+<script defer src="/static/studio.js"></script>
+</head>
+<body>
+<aside>
+ <a class="brand" href="#studio"><img width="35" src="/static/mark.svg" alt="">Dərs<span>Studio</span></a>
+ <nav>
+  <a href="#studio"><i data-i="edit"></i>Studiya</a>
+  <a href="#profiles"><i data-i="user"></i>Profillər</a>
+  <a href="#results"><i data-i="folder"></i>Nəticələr <small id="count"></small></a>
+  <a href="#setup"><i data-i="settings"></i>Quraşdırma</a>
+ </nav>
+ <div class="privacy"><i data-i="shield"></i><b>Lokal rejim</b><p>Səs və görüntülər bu kompüterdə saxlanılır.</p></div>
+</aside>
+<main>
+ <section id="studio" class="page">
+  <header><div><div class="kicker">STUDİYA</div><h1>Yeni dərs</h1></div><button data-new class="btn"><i data-i="plus"></i>Yeni profil</button></header>
+  <form id="produce">
+   <div class="columns">
+    <div class="stack">
+     <article class="paper">
+      <div class="row"><label for="lesson" class="caption">Dərsin adı</label></div>
+      <input id="lesson" maxlength="90" placeholder="Adsız dərs" autocomplete="off">
+      <div id="writing">
+       <div class="row tools"><label for="script" class="caption">Dərs mətni</label><div class="buttons">
+       <button class="link" id="sample" type="button">Nümunə</button>
+       <label class="link" for="import"><i data-i="import"></i>TXT aç</label>
+       <input id="import" hidden type="file" accept=".txt,.md,text/plain"></div></div>
+       <textarea id="script" maxlength="30000" placeholder="Bu gün şagirdlərə nə izah edəcəksiniz?&#10;&#10;Mətni yazın və ya hazır ssenarini bura köçürün."></textarea>
+       <div class="row counter"><span id="words">0 söz</span><span id="timing">~ 0:00</span></div>
+      </div>
+      <div id="audioinput" hidden>
+       <label class="file"><i data-i="audio"></i> Hazır səsləndirmə<input type="file" id="recording" accept="audio/*,video/*"></label>
+       <audio id="track" hidden controls></audio>
+      </div>
+      <p id="originalHint" hidden>Videonun səs zolağı saxlanılır. Üz dəyişimi üçün aşağıdan avatar videosunu və portreti seçin.</p>
+     </article>
+     <article id="motion" hidden>
+      <h2><i data-i="video"></i>Görüntü</h2>
+      <div class="row" id="profileclip"></div>
+      <label class="file">Danışan şəxsin videosu<input type="file" id="clip" accept="video/*"></label>
+      <video id="previewclip" controls muted playsinline hidden></video>
+      <label class="check"><input type="checkbox" id="lips">Dodaq hərəkətlərini yeni səsə uyğunlaşdır</label>
+      <label class="check"><input type="checkbox" id="swap">Hazır avatardakı üzü dəyiş</label>
+      <div id="swapInput" hidden><p id="portraitHint"></p><label class="file">Portret şəkli<input type="file" id="portrait" accept=".jpg,.jpeg,.webp,.png"></label></div>
+      <label class="file">Dərs slaydı və ya ekran videosu · istəyə görə<input type="file" id="background" accept=".jpg,.jpeg,.webp,.png,video/*"></label>
+      <p>Slayd əlavə etsəniz, müəllim sağ alt küncdə görünəcək. Video səsdən qısadırsa, görüntü təkrarlanır.</p>
+     </article>
+     <article id="progresscard" aria-live="polite" hidden></article>
+    </div>
+    <article class="mix">
+     <h2><i data-i="sliders"></i>Səs və çıxış</h2>
+     <label class="caption" for="profile">Müəllim profili</label>
+     <select id="profile"></select>
+     <div class="voice-strip" id="voiceStrip"><svg viewBox="0 0 290 68" preserveAspectRatio="none" id="wave" aria-hidden="true"></svg><button id="listen" type="button" aria-label="Səs nümunəsini dinlə"><i data-i="play"></i></button><span id="refstate"></span></div>
+     <audio id="refAudio"></audio>
+     <label for="engine" class="caption">Səs mənbəyi</label>
+     <select id="engine"><option value="localdoc">LocalDoc · Azərbaycan dili</option><option value="omnivoice">OmniVoice · Çoxdilli</option><option value="voicestudio">VoiceStudio · Lokal profil</option><option value="upload">Hazır səs faylı</option><option value="original">Videonun öz səsi</option></select>
+     <div id="externalVoices" hidden><label for="vs" class="caption">VoiceStudio profili</label><select id="vs"></select><button class="link" id="loadvoices" type="button">Yenilə</button></div>
+     <div id="speedbox">
+      <div class="row"><label class="caption" for="speed">Danışıq sürəti</label><output id="pace">1.00×</output></div>
+      <input type="range" id="speed" min=".75" max="1.25" step=".05" value="1">
+     </div>
+     <fieldset><legend class="caption">Çıxış formatı</legend>
+      <div class="switch"><label><input type="radio" name="format" value="mp3" checked><span>MP3</span></label><label><input type="radio" name="format" value="wav"><span>WAV</span></label><label><input type="radio" name="format" value="mp4"><span>MP4</span></label></div>
+     </fieldset>
+     <div id="help"></div>
+     <label class="check small"><input type="checkbox" id="permission" required>Bu materiallardan istifadə üçün icazəm var.</label>
+     <button class="btn primary wide" id="generate" type="submit"><i data-i="spark"></i><span>Səsləndir</span></button>
+    </article>
+   </div>
+  </form>
+ </section>
+<section id="profiles" class="page" hidden><header><div><div class="kicker">MÜƏLLİM</div><h1>Profillər</h1></div><button data-new class="btn primary"><i data-i="plus"></i>Yeni profil</button></header>
+<div id="profileList" class="grid"></div></section>
+<section id="results" class="page" hidden><header><div><div class="kicker">ARXİV</div><h1>Nəticələr</h1></div><a class="btn" href="#studio"><i data-i="plus"></i>Yeni dərs</a></header><div id="jobList" class="stack"></div></section>
+<section id="setup" class="page" hidden><header><div><div class="kicker">KOMPÜTER</div><h1>Quraşdırma</h1></div><button id="refresh" class="btn">Yoxla</button></header>
+<article class="status"><h2>Yerli modullar</h2><div id="tools"></div>
+<p>Burada paketlər yoxlanılır. Tam quraşdırma zamanı təxminən 4,88 GB model faylı endirilir. Əlavə çoxdilli model ilk istifadədə yüklənir.</p></article>
+<article class="instructions"><h2>İlk dərsi necə hazırlayım?</h2><ol>
+<li>Windows-da proqramı bağlayıb <code>scripts&#92;AI_Qur.cmd</code> faylını açın. macOS və Linux-da layihə qovluğunda <code>bash start.sh --full</code> işlədin.</li>
+<li>Profil yaradın. Sakit otaqda 8-10 saniyəlik nitq yazın, eyni sözləri qeyd edin. MP4 üçün bir nəfərin aydın göründüyü video əlavə edin.</li>
+<li>İlk dəfə bir neçə cümlə sınayın. Tarix, düstur və ixtisarları oxunuşa uyğun yazın. MP4 üçün dodaq sinxronunu seçin.</li>
+<li>Nəticəni dinləyin, terminləri və görüntünü yoxlayın. Paylaşanda süni intellektdən istifadəni qeyd edin.</li></ol>
+<p>VoiceStudio profiliniz varsa, proqramı açın və səs mənbəyi kimi VoiceStudio seçin. Hazır səs faylını da video ilə birləşdirə bilərsiniz.</p>
+<p>Yalnız icazəli materiallarla işləyin. LocalDoc və OmniVoice çəkiləri qeyri-kommersiya istifadəsi üçündür. Üz modellərinin ayrıca lisenziyaları var.</p></article>
+</section>
+</main>
+<dialog id="dialog"><form id="newprofile">
+<div class="row"><h2>Yeni müəllim profili</h2><button type="button" id="close" class="icon" aria-label="Bağla"><i data-i="x"></i></button></div>
+<label class="caption" for="pname">Profil adı</label><input id="pname" placeholder="Məsələn, Fizika dərsləri" maxlength="64" required>
+<div class="row"><label class="caption" for="reference">Səs nümunəsi · 3–15 saniyə</label><button type="button" class="link" id="record"><i data-i="mic"></i>Səs yaz</button></div>
+<input type="file" id="reference" accept="audio/*,video/*"><audio id="refplayer" controls hidden></audio>
+<label class="caption" for="transcript">Nümunədə dediyiniz sözlər</label>
+<textarea id="transcript" rows="3" maxlength="600" placeholder="Dediyiniz hər sözü olduğu kimi yazın."></textarea>
+<button class="link" type="button" id="readthis">Oxumaq üçün nümunə əlavə et</button>
+<div class="row"><label class="caption" for="pvideo">Müəllim videosu · MP4 üçün</label><button type="button" class="link" id="film"><i data-i="video"></i>Video çək</button></div>
+<input type="file" id="pvideo" accept="video/*">
+<video id="pplayer" controls playsinline hidden></video>
+<label class="check small"><input type="checkbox" id="extract">Səs nümunəsini bu videodan götür (3-15 san.)</label>
+<details><summary>Avatar üçün portret əlavə et</summary><p>Yalnız mövcud avatarda üzü dəyişmək istəsəniz lazımdır.</p><input type="file" id="pportrait" accept=".png,.webp,.jpg,.jpeg"></details>
+<label class="check small"><input type="checkbox" required id="agreement">Bu səs və görüntü mənə məxsusdur və ya sahibindən açıq razılıq almışam.</label>
+<p class="bad" id="problem" role="alert"></p>
+<button type="submit" id="store" class="btn primary wide">Profili saxla</button>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

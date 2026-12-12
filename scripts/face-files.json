@@ -1,0 +1,158 @@
+[
+  {
+    "file": "nsfw_1.hash",
+    "sha256": "48c61a15ffcda1ae9e6d4c790224072c8e5648d4ba2f767cf4cfe0be7e282853",
+    "size": 8,
+    "repo": "models-3.3.0"
+  },
+  {
+    "file": "nsfw_1.onnx",
+    "sha256": "3debfd72763bc931dd308f57d1e9299ae13bb309d14ddbdc17ce8f1fd42f96af",
+    "size": 80414194,
+    "repo": "models-3.3.0"
+  },
+  {
+    "file": "nsfw_2.hash",
+    "sha256": "64cbc0c1a4d72e181fae364281b6d2130be3b87d5784909c5a29adf436f09a01",
+    "size": 8,
+    "repo": "models-3.3.0"
+  },
+  {
+    "file": "nsfw_2.onnx",
+    "sha256": "5aae1806ce44e3c27fab0a7d44eed581dd25ca71a4387ff809a191c98239c1be",
+    "size": 22489928,
+    "repo": "models-3.3.0"
+  },
+  {
+    "file": "nsfw_3.hash",
+    "sha256": "b15c591d8177511959174a0c6761827e3bf9c0aa1d63aaa79645d9fc9a4e774b",
+    "size": 8,
+    "repo": "models-3.3.0"
+  },
+  {
+    "file": "nsfw_3.onnx",
+    "sha256": "778139fb930240ac39812a1480295bfc5dc2cec8a8e46ee6b453481d600c0fa2",
+    "size": 358188033,
+    "repo": "models-3.3.0"
+  },
+  {
+    "file": "hyperswap_1a_256.hash",
+    "sha256": "70b33d0a9d6044847d9b29f9d08ce7afc140a2cada5b4b5f532bbd6440ba48c1",
+    "size": 8,
+    "repo": "models-3.3.0"
+  },
+  {
+    "file": "hyperswap_1a_256.onnx",
+    "sha256": "c0e98a8a03a238f461ed3d2570e426b49f46745ee400854a60dceeb70c246add",
+    "size": 402742682,
+    "repo": "models-3.3.0"
+  },
+  {
+    "file": "xseg_1.hash",
+    "sha256": "da3648ccecaa79f3be5ca0e1c3713f775504dd5c5dff716c095925132c02b08e",
+    "size": 8,
+    "repo": "models-3.1.0"
+  },
+  {
+    "file": "xseg_1.onnx",
+    "sha256": "c4d1498b8a03b5fe2a3a5d2ef2a0402ab03bd51edaf5b2d8d5fb764702a97dd3",
+    "size": 70324286,
+    "repo": "models-3.1.0"
+  },
+  {
+    "file": "yoloface_8n.hash",
+    "sha256": "7a4bd7e1a8cd938db2234dba41d4a8b7719bedbf7496d35510927cbd4b71683f",
+    "size": 8,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "yoloface_8n.onnx",
+    "sha256": "821cdbb1e65fbbabdde7dd0933f754797a343e56fd962729c61ffcefcd135929",
+    "size": 12659761,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "2dfan4.hash",
+    "sha256": "e6a6ef99b10b9fdb790c790879ca201f7afbe52560e4379248922324a9d503e8",
+    "size": 8,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "2dfan4.onnx",
+    "sha256": "678c6fa539d52335a31c980feefdf4a6e02d781d83dce00af8a894f114557285",
+    "size": 97904803,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "fan_68_5.hash",
+    "sha256": "092d902410959b3ce01294d7c1ad157f1c602e3918238117e7ef87157be9534e",
+    "size": 8,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "fan_68_5.onnx",
+    "sha256": "ea05f7d9d014ae1d9cdc6e9c72643d8f00d198b5db3fdd384148ddff499a613e",
+    "size": 944321,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "fairface.hash",
+    "sha256": "e232c933114a6c9ce446195e4a96bf1c3327dd31c13165849cd00f9f19a2ea62",
+    "size": 8,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "fairface.onnx",
+    "sha256": "b176b1e4b0739496e7943af7ba4ff306271fecf837bca5ec5d9a48201959db37",
+    "size": 85170772,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "bisenet_resnet_34.hash",
+    "sha256": "bfca5e43ca55110701ab691d864cacfddccad324dc42043aea8c001a949ce1f8",
+    "size": 8,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "bisenet_resnet_34.onnx",
+    "sha256": "4a0b8c958a3c938913bd06a8365dbb3c8761afba6ecbf0d14b3b1f77eb230c96",
+    "size": 93632546,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "arcface_w600k_r50.hash",
+    "sha256": "e3a6d709939a81fe09e71c7d36f96d54a0deede904e31a38c191a1904e808371",
+    "size": 8,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "arcface_w600k_r50.onnx",
+    "sha256": "f1f79dc3b0b79a69f94799af1fffebff09fbd78fd96a275fd8f0cbbea23270d1",
+    "size": 174388474,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "kim_vocal_2.hash",
+    "sha256": "fcd81ca30adf430b697fe58d60183031173c8ab0ca82efef308d652b1afb4197",
+    "size": 8,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "kim_vocal_2.onnx",
+    "sha256": "fbde1fd7d35a6b1785add2225ce03255a01ccef6c8a5fb7b2ccd4e0c1e9097f7",
+    "size": 66766794,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "wav2lip_gan_96.hash",
+    "sha256": "1b92e6b6cc35c7283f88933c5971eb37d2a838f5a137b4fa0997beef370d2fbb",
+    "size": 8,
+    "repo": "models-3.0.0"
+  },
+  {
+    "file": "wav2lip_gan_96.onnx",
+    "sha256": "8e804de2ae264fdfad607339846dabcc728d84191e2fc3433b156c40c83f906c",
+    "size": 145175489,
+    "repo": "models-3.0.0"
+  }
+]

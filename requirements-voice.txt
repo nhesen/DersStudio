@@ -1,0 +1,9 @@
+# Prefer matching PyTorch CPU / CUDA wheels before installing this file.
+# Upstream OmniVoice 0.2.1 was locked against these Torch/Transformers versions.
+torch==2.8.0
+torchaudio==2.8.0
+omnivoice==0.2.1
+transformers==5.3.0
+soundfile>=0.13.1,<1
+numpy>=1.26,<2.4
+safetensors>=0.5.3,<1

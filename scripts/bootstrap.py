@@ -1,0 +1,172 @@
+"""Project-local setup shared by the Windows and Unix launchers."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from weights import prepare
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / ".tools"
+FACE = TOOLS / "facefusion"
+FACE_SHA = "decc6c9d8f8e014878624452c6e8fe208726b4ec"
+WINDOWS = sys.platform == "win32"
+PYTHON = Path("Scripts/python.exe" if WINDOWS else "bin/python")
+
+
+def run(*args, cwd=ROOT):
+    subprocess.run(args, check=True, cwd=cwd)
+
+
+def install(py, *args):
+    run(py, "-m", "pip", "install", "--disable-pip-version-check",
+        "--timeout", "100", "--retries", "5", *args)
+
+
+def environment(folder):
+    py = folder / PYTHON
+    if not py.is_file():
+        print(f"Python mühiti yaradılır • {folder.name}", flush=True)
+        run(sys.executable, "-m", "venv", folder)
+    return py
+
+
+def fetch_zip(url: str, sha256: str, member_dir: str, destination: Path):
+    """Only unpack a verified archive. Never overwrite a preexisting installation."""
+    if destination.exists():
+        raise RuntimeError(f"Əvvəlki qovluq qorundu. Adını dəyişin və təkrar başlayın: {destination}")
+    TOOLS.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=TOOLS) as temp:
+        archive = Path(temp) / "package.zip"
+        print(f"Yüklənir • {destination.name}", flush=True)
+        with urllib.request.urlopen(url, timeout=120) as response, archive.open("wb") as fh:
+            shutil.copyfileobj(response, fh)
+        with archive.open("rb") as fh:
+            if hashlib.file_digest(fh, "sha256").hexdigest() != sha256:
+                raise RuntimeError(f"SHA-256 uyğun gəlmir. Quraşdırma dayandı: {destination.name}")
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(temp)
+        (Path(temp) / member_dir).rename(destination)
+
+
+def ensure_media():
+    ff = TOOLS / "ffmpeg"
+    if WINDOWS and not all(shutil.which(tool) for tool in ("ffmpeg", "ffprobe")):
+        if not ff.exists():
+            fetch_zip(
+                "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+                "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+                "ffmpeg-9.1-essentials_build", ff,
+            )
+        os.environ["PATH"] = str(ff / "bin") + os.pathsep + os.environ.get("PATH", "")
+    for name in ("ffmpeg", "ffprobe"):
+        path = shutil.which(name)
+        if not path:
+            raise RuntimeError(f"{name} tapılmadı. docs/SETUP.md faylındakı FFmpeg addımına baxın.")
+        subprocess.run([path, "-version"], check=True, stdout=subprocess.DEVNULL)
+
+
+def core(py: Path):
+    req = ROOT / "requirements.txt"
+    mark = ROOT / ".venv" / ".dersstudio-core"
+    recipe = hashlib.sha256(req.read_bytes()).hexdigest()
+    if not mark.exists() or mark.read_text() != recipe:
+        install(py, "-r", req)
+        run(py, "-c", "import fastapi, uvicorn, python_multipart, httpx")
+        mark.write_text(recipe)
+
+
+def voice(py: Path, cuda: bool):
+    print("Səs modulu quraşdırılır • model faylları yoxlanacaq.", flush=True)
+    req = ROOT / "requirements-voice.txt"
+    if sys.platform != "darwin":
+        index = "cu128" if cuda else "cpu"
+        packages = [s.strip() for s in req.read_text(encoding="utf-8").splitlines()
+                    if s.startswith(("torch==", "torchaudio=="))]
+        install(py, "--index-url", f"https://download.pytorch.org/whl/{index}",
+                *(f"{package}+{index}" for package in packages))
+    install(py, "-r", req, "-r", ROOT / "requirements.txt")
+    run(py, "-c", "import torch, torchaudio, soundfile; from omnivoice import OmniVoice")
+    if cuda:
+        run(py, "-c", "import torch; assert torch.cuda.is_available(), 'CUDA tapilmadi'")
+
+
+def face():
+    if not shutil.which("curl"):
+        raise RuntimeError("FaceFusion üçün curl proqramı tələb olunur.")
+    if not (FACE / ".dersstudio-revision").is_file():
+        fetch_zip(
+            f"https://codeload.github.com/facefusion/facefusion/zip/{FACE_SHA}",
+            "ae32b4121612990f99c486700f34d8f102eb14c5ec9a9935f5f3b6826ab0e823",
+            f"facefusion-{FACE_SHA}", FACE,
+        )
+        (FACE / ".dersstudio-revision").write_text(FACE_SHA)
+    if (FACE / ".dersstudio-revision").read_text().strip() != FACE_SHA:
+        raise RuntimeError("FaceFusion versiyası fərqlidir. docs/SETUP.md faylına baxın.")
+    py = environment(ROOT / ".face-venv")
+    # The upstream 3.9.2 NumPy and SciPy pins require 3.12+. Use 3.11 wheels
+    # for those two dependencies only when the face environment runs 3.11.
+    req = (FACE / "requirements.txt").read_text().splitlines()
+    version = subprocess.check_output([py, "-c", "import sys;print(sys.version_info.minor)"])
+    if version.strip() == b"11":
+        fallback = {"numpy": "numpy==2.4.6", "scipy": "scipy==1.17.1"}
+        req = [fallback.get(s.split("==")[0], s) for s in req]
+    install(py, "--only-binary=:all:", *req)
+    run(py, "facefusion.py", "--version", cwd=FACE)
+    subprocess.run([py, "facefusion.py", "headless-run", "--help"], cwd=FACE,
+                   stdout=subprocess.DEVNULL, check=True)
+    os.environ["DERS_FACE_DIR"] = str(FACE)
+    os.environ["DERS_FACE_PYTHON"] = str(py)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="DərsStudio")
+    parser.add_argument("--voice", action="store_true", help="Səs modulunu qur")
+    parser.add_argument("--face", action="store_true", help="FaceFusion qur")
+    parser.add_argument("--full", action="store_true", help="Hər iki AI modulunu qur")
+    parser.add_argument("--cuda", action="store_true", help="Səs modulu üçün CUDA 12.8")
+    parser.add_argument("--setup-only", action="store_true", help="Quraşdırmadan sonra çıx")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--no-browser", action="store_true")
+    opt = parser.parse_args()
+    if not ((3, 11) <= sys.version_info[:2] <= (3, 12) and sys.maxsize > 2**32):
+        parser.error("Python 3.11 və ya 3.12 (64 bit) tələb olunur.")
+    if opt.cuda and (sys.platform == "darwin" or not (opt.voice or opt.full)):
+        parser.error("--cuda üçün Windows/Linux və --voice və ya --full lazımdır.")
+    os.environ.update(GRADIO_ANALYTICS_ENABLED="False", HF_HUB_DISABLE_TELEMETRY="1", DO_NOT_TRACK="1")
+    ensure_media()
+    py = environment(ROOT / ".venv")
+    core(py)
+    if opt.voice or opt.full:
+        voice(py, opt.cuda)
+    if opt.face or opt.full:
+        face()
+    if opt.voice or opt.full:
+        prepare("voice", TOOLS / "localdoc")
+    if opt.face or opt.full:
+        prepare("face", FACE / ".assets" / "models")
+    print("DərsStudio hazırdır.", flush=True)
+    if not opt.setup_only:
+        args = ["--port", str(opt.port)]
+        if opt.no_browser:
+            args.append("--no-browser")
+        run(py, "run.py", *args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (OSError, RuntimeError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
+        print(f"Xəta • {exc}\nTəlimat: docs/SETUP.md", file=sys.stderr)
+        sys.exit(1)

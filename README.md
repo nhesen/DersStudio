@@ -1,2 +1,44 @@
-# DersStudio
-Azərbaycan dilində dərs videoları üçün lokal studiya. Müəllim öz səsini və görüntüsünü bir dəfə yazır, sonra mətndən səsləndirmə və dodaq sinxronlu MP4 hazırlayır.
+# DərsStudio
+
+Müəllim bir dəfə öz səsini və görüntüsünü yazır. Sonrakı dərslərdə profili seçir, Azərbaycan dilində mətn daxil edir və MP3, WAV və ya danışan müəllim videosu hazırlayır. Proqram şəxsi kompüterdə işləyir. Standart funksiyalar üçün ödənişli API və abunə tələb olunmur.
+
+## İlk dərs
+
+1. ZIP-i tam açın. Windows 10/11 x64-də **`scripts\AI_Qur.cmd`** faylını işə salın. macOS və Linux-da [ilkin tələbləri](docs/SETUP.md) quraşdırıb layihə qovluğunda `bash start.sh --full` işlədin. Paketlərə əlavə olaraq təxminən **4,88 GB** model faylı endiriləcək.
+2. Brauzerdə [DərsStudio](http://127.0.0.1:8765/) açıldıqda **Yeni profil** seçin. Ada məsələn, “Fizika” yazın. **Oxumaq üçün nümunə əlavə et** düyməsini basın.
+3. **Video çək** seçin. Sakit otaqda kameraya baxaraq mətni olduğu kimi oxuyun və 8–10 saniyə sonra çəkilişi dayandırın. **Səs nümunəsini bu videodan götür** seçimini işarələyin. Dediyiniz sözlərlə yazı fərqlənirsə, yazını düzəldin. İcazənizi təsdiqləyib profili saxlayın.
+4. **Studiya** bölməsində dərsin adını və mətnini yazın. İlk sınaqda iki qısa cümlə kifayətdir. **LocalDoc**, sonra **MP4** seçin. Dodaq sinxronunu işarələyin. Müəllimin öz videosu ilə işləyirsinizsə, üz dəyişimini bağlı saxlayın.
+5. **Video hazırla** düyməsinə basın. Terminalı açıq saxlayın. Videonu **Nəticələr** bölməsində izləyib endirin. Sonrakı açılışlar üçün Windows-da **`Baslat.cmd`**, macOS və Linux-da `bash start.sh` kifayətdir.
+
+> **Oxşarlıq üçün ən yaxşı başlanğıc** müəllimin öz videosudur. Kameranı göz səviyyəsində sabitləyin, üzü öndən işıqlandırın və kadrda yalnız bir nəfər olsun. Şəkildən təkbaşına video yaranmır. Qısa videonun hərəkətləri uzun dərsdə təkrarlanacaq. Daha müxtəlif hərəkətlər üçün 30–90 saniyəlik ayrıca video ilə 8–10 saniyəlik səs nümunəsi istifadə edin.
+
+## Hansı rejimi seçməli?
+
+| Məqsəd | Addımlar |
+|---|---|
+| ChatGPT və ya Claude-da hazırlanmış dərs | Mətni köçürün və ya UTF-8 TXT/MD açın. Slayd şəklini və ya hazır ekran videosunu MP4 üçün fon kimi əlavə edin. Müəllim sağ alt küncdə görünür. |
+| Səsi əvvəlcədən dinləmək | MP3 və ya WAV yaradın. Bəyəndiyiniz faylı endirin. Həmin ifanı saxlamaq üçün MP4 hazırlayanda **Hazır səs faylı** seçin. |
+| Hazır avatardakı üzü dəyişmək | İcazəli avatar videosunu və aydın portreti seçin. Səsi saxlamaq üçün **Videonun öz səsi** seçin. Yeni mətnlə səsləndirmək üçün **LocalDoc** və MP4-də hər iki üz seçimini işarələyin. |
+| Öz səs yazısı ilə sadə montaj | **Hazır səs faylı** seçin, video əlavə edin. Sinxron və üz dəyişimi bağlı olanda yalnız FFmpeg işləyir. Bu rejim üçün əsas quraşdırma kifayətdir. |
+| VoiceStudio-da saxlanmış profil | [VoiceStudio](https://github.com/debpalash/VoiceStudio) tətbiqini ayrıca açın, uyğun yerli API-ni aktiv edin. Səs mənbəyində **VoiceStudio** seçin, **Yenilə** düyməsini basın. Azərbaycan dilinin keyfiyyəti həmin tətbiqdəki modeldən asılıdır. |
+
+DərsStudio ayrıca proqramdır. ChatGPT və Claude hesabına daxil olmur. Dərs mətnini həmin tətbiqlərdən əl ilə köçürə bilərsiniz. Slayd və ekran videosunun öz səsi montaja daxil edilmir. Bir dərs üçün bir fon faylı seçilir.
+
+## Səs və görüntü necə hazırlanır?
+
+- [LocalDoc](https://huggingface.co/LocalDoc/omnivoice-azerbaijani) Azərbaycan dilində mətn üçün standart seçimdir. [OmniVoice](https://github.com/k2-fsa/OmniVoice) nümunənin səs xüsusiyyətlərini çıxarır və eyni profilin gələcək dərsləri üçün saxlayır. Hər müəllim üçün modeli yenidən təlim keçməyə ehtiyac yoxdur.
+- Uzun mətn cümlələr üzrə hissələrə ayrılır. Sadə rəqəmlər, onluq kəsrlər, sıra sayları və faizlər oxunuşa çevrilir. Tarixləri, düsturları və ixtisarları sözlə yazın. Hədd 30 000 simvoldur. Sürət 0,75–1,25 aralığında dəyişir.
+- [FaceFusion 3.9.2](https://github.com/facefusion/facefusion/tree/decc6c9d8f8e014878624452c6e8fe208726b4ec) dodaq hərəkətlərini uyğunlaşdırır və istəyə görə üzü dəyişir. [FFmpeg](https://ffmpeg.org/) səs və görüntünü birləşdirir. Nəticə H.264/AAC MP4 kimi saxlanır.
+- Emal eyni anda bir dərs üçün aparılır. **Dayandır** əmri yarımçıq nəticəni ləğv edir. CPU-da qısa videoya dəqiqələr sərf oluna bilər. Uzun dərsi əvvəlcə hissələrə bölmək məsləhətdir.
+
+## Məxfilik və istifadə şərtləri
+
+Proqram `127.0.0.1` ünvanında işləyir. Quraşdırma zamanı proqram paketləri və modellər internetdən endirilir. Yerli standart səs və üz emalı üçün müəllimin materiallarını buluda yükləmək lazım deyil. Əlavə çoxdilli model ilk istifadədə internet tələb edə bilər. VoiceStudio-nun öz parametrlərini ayrıca yoxlayın.
+
+Nümunə, onun mətni, səs xüsusiyyətləri və video [şəxsi məlumat qovluğunda](docs/SETUP.md) saxlanılır. Fayllar ayrıca şifrələnmir. Paylaşılan kompüterdə profilinizi mühafizə edin. **Profili sil** əmri hazır nəticələri silmir. Onları **Nəticələr** bölməsindən ayrıca silin. Endirdiyiniz nüsxələr ayrıca qalır.
+
+Yalnız öz materiallarınızdan və ya açıq razılıq aldığınız şəxsin materiallarından istifadə edin. Nəticədə AI istifadəsini qeyd edin. Səsin, tələffüzün, üzün və dodaqların eyniliyinə zəmanət verilmir. Üz görünməyəndə bəzi kadrlar dəyişməz qala bilər. Dərsi paylaşmazdan əvvəl yoxlayın.
+
+Bu repodakı orijinal kod [MIT](LICENSE) ilə verilir. Üçüncü tərəf kodu və çəkiləri ayrıca endirilir. [LocalDoc və baza modelinin şərtləri](https://huggingface.co/LocalDoc/omnivoice-azerbaijani#license) qeyri-kommersiya istifadəsini nəzərdə tutur. [FaceFusion və ayrı-ayrı modellərin lisenziyaları](https://docs.facefusion.io/introduction/licenses) fərqlidir. Ödənişli kurs və monetizasiya üçün hüquqları ayrıca yoxlayın.
+
+**[Quraşdırma və problemlərin həlli](docs/SETUP.md) · [Lokal testlər](docs/TESTS.md)**
