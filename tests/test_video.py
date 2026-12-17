@@ -6,10 +6,11 @@ import sys
 import tempfile
 import time
 import unittest
+import wave
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from studio import video
+from studio import face_worker, video
 
 
 def _ffmpeg(*args):
@@ -27,6 +28,19 @@ def _streams(path):
 
 
 class ProgressTests(unittest.TestCase):
+    def test_silent_lip_input_avoids_zero_normalization(self):
+        audio = Mock()
+        original = audio.prepare_audio
+        face_worker.guard_silent_audio(audio)
+        stereo = Mock(ndim=2)
+        mono = stereo.mean.return_value
+        mono.any.return_value = False
+        self.assertIs(audio.prepare_audio(stereo), mono)
+        original.assert_not_called()
+        mono.any.return_value = True
+        self.assertIs(audio.prepare_audio(stereo), original.return_value)
+        original.assert_called_once_with(mono)
+
     def test_progress_tracks_processing_pass(self):
         seen = []
         update = video._progress(lambda value, _: seen.append(value), 0, 1, "FaceFusion", 2)
@@ -67,6 +81,49 @@ class VideoTests(unittest.TestCase):
 
     def tearDown(self):
         self.assertFalse(any(self.folder.glob(".render-*")))
+
+    def lip_samples(self, first, count, offset=0, audio=None):
+        path = self.folder / "speech.wav"
+        video._lip_track(audio or self.audio, path, first, count, offset, lambda: False)
+        with wave.open(str(path), "rb") as w:
+            self.assertEqual((w.getframerate(), w.getsampwidth(), w.getnchannels()), (16000, 2, 1))
+            self.assertEqual(w.getnframes(), count * 640 + 3200)
+            return w.readframes(w.getnframes())
+
+    def test_lip_context_and_offsets_across_cuts(self):
+        # Sample at 16 kHz so equality at a seek boundary is bit-exact.
+        source = self.folder / "mono.wav"
+        _ffmpeg("-i", str(self.audio), "-ar", "16000", str(source))
+        original = source.read_bytes()
+        for offset in (-200, -40, 0, 40, 200):
+            with self.subTest(offset=offset):
+                whole = self.lip_samples(0, 33, offset, source)
+                left = self.lip_samples(0, 17, offset, source)
+                right = self.lip_samples(17, 16, offset, source)
+                self.assertEqual(left, whole[:len(left)])
+                self.assertEqual(right, whole[17 * 640 * 2:])
+                self.assertTrue(any(left[-3200 * 2:]))
+                # A large positive offset can leave real speech in the final
+                # lookahead. Test the boundary against the original waveform.
+                with wave.open(str(source), "rb") as w:
+                    raw = w.readframes(w.getnframes())
+                offset_bytes = (video._LIP_DELAY_FRAMES + offset // 40) * 640 * 2
+                expected = bytes(max(offset_bytes, 0)) + raw[max(-offset_bytes, 0):]
+                self.assertEqual(whole, expected[:len(whole)].ljust(len(whole), b"\0"))
+        self.assertEqual(original, source.read_bytes())
+
+    def test_only_driver_shifts_one_frame(self):
+        frame = 640 * 2
+        normal = self.lip_samples(0, 25)
+        later = self.lip_samples(0, 25, 40)
+        earlier = self.lip_samples(0, 25, -40)
+        self.assertEqual(later[frame:], normal[:-frame])
+        self.assertEqual(earlier[:-frame], normal[frame:])
+        self.assertFalse(any(later[:frame]))
+        self.assertTrue(any(normal))
+
+    def test_lip_track_after_end_is_full_silence(self):
+        self.assertFalse(any(self.lip_samples(32, 1, -200)))
 
     def test_mp4_loops_to_narration(self):
         video.render(**self.options)
@@ -150,6 +207,7 @@ class VideoTests(unittest.TestCase):
         package = self.folder / "facefusion"
         package.mkdir()
         (package / "__init__.py").touch()
+        (package / "audio.py").write_text("def prepare_audio(samples): return samples")
         (package / "choices.py").write_text("download_provider_set={'github': {'urls':['example']}}")
         helper = self.folder / "facefusion.py"
         helper.write_text(
@@ -162,6 +220,9 @@ class VideoTests(unittest.TestCase):
             "['face_swapper', 'lip_syncer']\n"
             "src=args[args.index('--source-paths')+1:args.index('--target-path')]\n"
             "assert len(src)==2 and all(pathlib.Path(p).is_file() for p in src)\n"
+            "import wave\n"
+            "with wave.open(src[1]) as f:\n"
+            "    assert f.getnframes() in (16*640+3200,17*640+3200)\n"
             "with open('segments.log','a') as f: f.write('1')\n"
             "shutil.copyfile(args[args.index('--target-path')+1],args[args.index('--output-path')+1])\n",
             encoding="utf-8",

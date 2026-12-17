@@ -49,6 +49,25 @@
       <button class="link" type="button" data-clear="clip" hidden>Seçilmiş videonu çıxar</button>
       <video id="previewclip" controls muted playsinline hidden></video>
       <label class="check"><input type="checkbox" id="lips">Dodaq hərəkətlərini yeni səsə uyğunlaşdır</label>
+      <div id="lipTiming" hidden>
+       <div class="row">
+        <label class="caption" for="lipOffset">Dodaq hərəkətlərinin vaxtı</label>
+        <select id="lipOffset" aria-describedby="lipHint" disabled>
+         <option value="-200">200 ms daha tez</option>
+         <option value="-160">160 ms daha tez</option>
+         <option value="-120">120 ms daha tez</option>
+         <option value="-80">80 ms daha tez</option>
+         <option value="-40">40 ms daha tez</option>
+         <option value="0" selected>Avtomatik</option>
+         <option value="40">40 ms daha gec</option>
+         <option value="80">80 ms daha gec</option>
+         <option value="120">120 ms daha gec</option>
+         <option value="160">160 ms daha gec</option>
+         <option value="200">200 ms daha gec</option>
+        </select>
+       </div>
+       <p id="lipHint">Dodaqlar səsdən geri qalırsa, “daha tez”, səsi qabaqlayırsa, “daha gec” seçin.</p>
+      </div>
       <label class="check"><input type="checkbox" id="swap">Hazır avatardakı üzü dəyiş</label>
       <div id="swapInput" hidden><p id="portraitHint"></p><label class="file">Portret şəkli<input type="file" id="portrait" accept=".jpg,.jpeg,.webp,.png"></label>
        <button class="link" type="button" data-clear="portrait" hidden>Seçilmiş portreti çıxar</button></div>

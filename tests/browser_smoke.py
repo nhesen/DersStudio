@@ -102,6 +102,41 @@ def capture_profile(page):
     return recorded["id"]
 
 
+def check_lip_timing(page, mp4, wav):
+    timing = page.get_by_label("Dodaq hərəkətlərinin vaxtı")
+    expect(timing).to_be_hidden()
+    mp4.check()
+    page.locator("#lips").check()
+    expect(timing).to_be_visible()
+    expect(timing).to_have_value("0")
+    assert timing.locator("option").evaluate_all("opts => opts.map(o => +o.value)") == list(range(-200, 201, 40))
+
+    # Capture the submitted form without running a real model or downloading weights.
+    endpoint = "**/api/jobs"
+    page.route(endpoint, lambda route: route.fulfill(status=400, json={"detail": "Sınaq"}))
+    try:
+        page.locator("#permission").check()
+        for offset in ("-40", "80"):
+            timing.select_option(offset)
+            with page.expect_response(lambda r: r.url.endswith("/api/jobs") and r.request.method == "POST") as sent:
+                page.locator("#generate").click()
+            body = sent.value.request.post_data_buffer
+            assert b'name="lip_offset_ms"\r\n\r\n' + offset.encode() + b"\r\n" in body
+    finally:
+        page.unroute(endpoint)
+    page.locator("#lips").uncheck()
+    expect(timing).to_be_hidden()
+    expect(timing).to_be_disabled()
+    page.locator("#lips").check()
+    expect(timing).to_have_value("0")
+    timing.select_option("200")
+    wav.check()
+    expect(timing).to_be_hidden()
+    expect(timing).to_have_value("0")
+    mp4.check()
+    print("Automatic timing, earlier/later lip offsets and resets OK")
+
+
 def check_editor(page, profile_id, clip, portrait):
     script = "İşıq necə yayılır?"
     page.locator("#import").set_input_files({
@@ -110,14 +145,14 @@ def check_editor(page, profile_id, clip, portrait):
     expect(page.locator("#words")).to_have_text("3 söz")
     mp4 = page.locator('input[name=format][value=mp4]')
     wav = page.locator('input[name=format][value=wav]')
-    mp4.check()
-    page.locator("#lips").check()
+    check_lip_timing(page, mp4, wav)
     page.locator("#swap").check()
     wav.check()
     page.locator("#engine").select_option("original")
     expect(mp4).to_be_checked()
     expect(wav).to_be_disabled()
     expect(page.locator("#lips")).not_to_be_checked()
+    expect(page.locator("#lipOffset")).to_be_hidden()
     expect(page.locator("#swap")).to_be_checked()
 
     # A teacher's temporary overrides and consent must not follow a different profile.
@@ -137,7 +172,9 @@ def check_editor(page, profile_id, clip, portrait):
     mp4.check()
     expect(page.locator("#lips")).to_be_checked()
     expect(page.locator("#swap")).to_be_checked()
+    page.locator("#lipOffset").select_option("-200")
     page.locator("#clip").set_input_files(clip)
+    expect(page.locator("#lipOffset")).to_have_value("0")
     page.locator('[data-clear="clip"]').click()
     expect(page.locator("#previewclip")).to_have_attribute("src", f"/api/profiles/{profile_id}/video")
     print("Text import, profile isolation and mode changes OK")
@@ -215,6 +252,7 @@ def reuse_audio(page, teacher, other, mp3_id, wav_id):
     body = sent.value.post_data_buffer
     assert b'name="saved_audio"\r\n\r\n' + wav_id.encode() in body
     assert b'name="recording"' not in body
+    assert b'name="lip_offset_ms"' not in body
     print("Saved MP3 removal and WAV to MP4 reuse OK")
 
 

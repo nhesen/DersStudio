@@ -33,6 +33,7 @@ let state = {profiles:[], jobs:[], tools:{}}, notification, poll, activeView;
 let profileId, submitting = false, stateVersion = 0;
 const profile = () => state.profiles.find(p => p.id === $('profile').value);
 const format = () => $('produce').elements.format.value;
+const lipSyncEnabled = () => format() === 'mp4' && $('engine').value !== 'original' && $('lips').checked;
 const asset = (p, key) => '/api/profiles/' + p.id + '/' + key;
 function clock(seconds) {
   const n = Math.round(seconds);
@@ -95,6 +96,7 @@ function preview(id, source) {
   show(id, !!source);
 }
 function previewClip() {
+  $('lipOffset').value = '0';
   const p = profile(), file = $('clip').files[0];
   $('profileclip').textContent = file ? 'Seçdiyiniz video istifadə ediləcək.' :
     p?.video ? 'Profildəki video seçilib. İstəsəniz, bu dərs üçün dəyişin.' : 'Bir nəfərin üzü aydın görünən video seçin.';
@@ -107,6 +109,7 @@ function portraitHint() {
 let savedAudio = '';
 const reusable = j => j.status === 'done' && ['wav','mp3'].includes(j.format);
 function setRecording(job) {
+  $('lipOffset').value = '0';
   savedAudio = job?.id || '';
   $('savedAudio').textContent = job ? 'Arxivdən seçildi · ' + job.name + ' · ' + clock(job.duration) : '';
   show('savedAudio',!!job);
@@ -210,6 +213,10 @@ function controls() {
   all('[name=format]').forEach(el => { el.disabled = original && el.value !== 'mp4'; });
   $('swap').disabled = $('lips').disabled = original;
   show('motion',movie);
+  const sync = lipSyncEnabled();
+  show('lipTiming',sync);
+  $('lipOffset').disabled = !sync;
+  if (!sync) $('lipOffset').value = '0';
   show('writing',!original && !upload);
   show('speedbox',!original && !upload);
   show('originalHint',original);
@@ -239,6 +246,7 @@ function controls() {
   $('help').innerHTML = notes.join(' ') + link;
 }
 $('engine').onchange = () => {
+  $('lipOffset').value = '0';
   controls();
   if ($('engine').value === 'voicestudio') loadVoices();
 };
@@ -531,8 +539,9 @@ $('produce').onsubmit = async event => {
   const data = new FormData();
   const params = {name:$('lesson').value, engine, format:format(), profile:$('profile').value,
     text:['upload','original'].includes(engine) ? '' : $('script').value, speed:$('speed').value,
-    vs_id:$('vs').value, consent:$('permission').checked, lip_sync:movie && $('lips').checked,
+    vs_id:$('vs').value, consent:$('permission').checked, lip_sync:lipSyncEnabled(),
     swap:movie && $('swap').checked};
+  if (params.lip_sync) params.lip_offset_ms = Number($('lipOffset').value);
   for (const [key,value] of Object.entries(params)) data.append(key,value);
   if (engine === 'upload') {
     if (savedAudio && movie) data.append('saved_audio', savedAudio);

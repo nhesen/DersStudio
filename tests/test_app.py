@@ -195,6 +195,34 @@ class RenderTests(IsolatedClient):
             self.assertEqual(kw["transcript"], form["transcript"])
             self.assertTrue(kw["reference"].is_file())
 
+    def test_lip_timing_requires_sync_and_frame_steps(self):
+        for fmt, sync, offset in [("mp4", "false", 40), ("wav", "false", -40),
+                                  ("mp4", "true", 20), ("mp4", "true", -240), ("mp4", "true", 240)]:
+            with self.subTest(fmt=fmt, sync=sync, offset=offset):
+                r = self.start(fmt, lip_sync=sync, lip_offset_ms=str(offset))
+                self.assertEqual(r.status_code, 400)
+                self.assertIn("dodaq", r.text.lower())
+        self.assertEqual(self.state()["jobs"], [])
+
+    def test_lip_timing_reaches_renderer(self):
+        from studio import video
+
+        render = video.render
+
+        def simulate_face(**kwargs):
+            render(**{**kwargs, "lip_sync": False, "lip_offset_ms": 0})
+
+        with patch("studio.video.face_installed", return_value=True), \
+                patch("studio.video.render", side_effect=simulate_face) as renderer:
+            for offset in (None, -80, 120):
+                data = {} if offset is None else {"lip_offset_ms": str(offset)}
+                reply = self.start("mp4", {"clip": self.clip, "recording": self.short}, lip_sync="true", **data)
+                self.assertTrue(reply.is_success, reply.text)
+                job = self.wait(reply.json()["id"])
+                self.assertEqual(job["lip_offset_ms"], offset or 0)
+                self.assertTrue(renderer.call_args.kwargs["lip_sync"])
+                self.assertEqual(renderer.call_args.kwargs["lip_offset_ms"], offset or 0)
+
     def test_profile_restart_render_and_delete(self):
         profile = self.add_profile()
         old_headers = self.headers.copy()

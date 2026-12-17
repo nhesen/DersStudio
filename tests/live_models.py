@@ -26,6 +26,8 @@ def arguments():
     parser.add_argument("--video", type=Path, required=True, help="Bir üzün aydın göründüyü qısa video")
     parser.add_argument("--portrait", type=Path, help="Üz dəyişimi üçün əlavə portret")
     parser.add_argument("--text", default="Salam, uşaqlar!", help="Azərbaycan dilində qısa mətn")
+    parser.add_argument("--lip-offset-ms", type=int, default=0, choices=range(-200, 201, 40),
+                        help="Dodaqları 40 ms addımla daha gec (+) və ya daha tez (−) hərəkət etdir")
     parser.add_argument("--output", type=Path, required=True, help="Yeni MP4 faylının yolu")
     parser.add_argument("--timeout", type=int, default=3600, help="Emal həddi, saniyə ilə (standart 3600)")
     args = parser.parse_args()
@@ -62,7 +64,8 @@ def generate(client, args):
         })).json()
     task = checked(client.post("/api/jobs", data={
         "profile": profile["id"], "engine": "localdoc", "text": args.text, "format": "mp4",
-        "lip_sync": "true", "swap": "true" if args.portrait else "false", "consent": "true",
+        "lip_sync": "true", "lip_offset_ms": args.lip_offset_ms,
+        "swap": "true" if args.portrait else "false", "consent": "true",
     })).json()
     url = "/api/jobs/" + task["id"]
     deadline = time.monotonic() + args.timeout

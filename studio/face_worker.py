@@ -44,6 +44,19 @@ def no_network(event, args):
         raise PermissionError("Local video processing only")
 
 
+def guard_silent_audio(audio):
+    """Avoid division by zero in FaceFusion 3.9.2 for an all-silent timing track."""
+    prepare = audio.prepare_audio
+
+    def safe_prepare(samples):
+        mono = samples.mean(axis=1) if samples.ndim > 1 else samples
+        if not mono.any():
+            return mono
+        return prepare(mono)
+
+    audio.prepare_audio = safe_prepare
+
+
 def check_cuda(ort):
     # Merely listing a provider does not prove the driver or cuDNN can load.
     # Run a tiny 2x2 convolution and explicitly reject CPU fallback.
@@ -84,6 +97,9 @@ if __name__ == "__main__":
             print("FaceFusion CUDA OK")
             sys.exit(0)
     from facefusion import choices
+    if "lip_syncer" in sys.argv[1:]:
+        from facefusion import audio
+        guard_silent_audio(audio)
 
     # Disable the upstream CLI's provider pings and automatic downloads.
     # Local integrity checks and all content checks still run as usual.

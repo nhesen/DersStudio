@@ -86,6 +86,11 @@ audio,video{width:100%;max-height:360px;display:block;margin:12px 0;border-radiu
 video{background:#101b19}
 audio{height:44px}
 #motion h2{margin-bottom:14px}
+#lipTiming{margin:-3px 0 15px 25px}
+#lipTiming .row{flex-wrap:wrap;justify-content:flex-start}
+#lipTiming .caption{margin:0}
+#lipOffset{width:auto;max-width:100%;min-height:38px;padding:7px 10px}
+#lipHint{margin-top:6px}
 #profileclip,#portraitHint{font-size:13px;color:var(--green)}
 #savedAudio{margin-top:16px;padding:11px 13px;border-radius:9px;background:var(--light);color:var(--green);overflow-wrap:anywhere}
 .job [data-reuse]{white-space:normal}

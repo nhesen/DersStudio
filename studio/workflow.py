@@ -15,12 +15,15 @@ def check(condition, message):
 
 
 def start(store, *, name, profile, engine, text, speed, format, lip_sync, swap, vs_id,
-          recording, clip, background, portrait, consent, saved_audio=""):
+          recording, clip, background, portrait, consent, saved_audio="", lip_offset_ms=0):
     check(consent, "Şəxsi səs və görüntüdən istifadə hüququnu təsdiqləyin.")
     check(format in {"mp3", "wav", "mp4"}, "Format yanlışdır.")
     check(engine in {"localdoc", "omnivoice", "upload", "voicestudio", "original"}, "Səs üsulunu seçin.")
     check(video.ffmpeg_ready(), "FFmpeg və ffprobe tapılmadı.")
     is_video = format == "mp4"
+    check(video.valid_lip_offset(lip_offset_ms),
+          "Dodaq hərəkətini −200 ilə +200 ms arasında 40 ms addımla tənzimləyin.")
+    check(not lip_offset_ms or (is_video and lip_sync), "Vaxt düzəlişi üçün MP4 və dodaq sinxronunu seçin.")
     check(is_video or not (swap or lip_sync or background or clip or portrait), "Video üçün MP4 seçin.")
     check(engine != "original" or (is_video and swap), "Orijinal səs yalnız avatar dəyişimi üçündür.")
     check(engine != "original" or not lip_sync, "Orijinal səs üçün dodaq sinxronu tələb olunmur.")
@@ -79,7 +82,7 @@ def start(store, *, name, profile, engine, text, speed, format, lip_sync, swap, 
             recorded = selected(recording, "audio", media.AUDIO | media.VIDEO, 512) if engine == "upload" else source
         job.update(name=name.strip()[:90] or "Adsız dərs", profile=p.get("name", ""), profile_id=profile, format=format,
                    status="running", engine=engine, progress=0, message="Hazırlanır", duration=0,
-                   lip_sync=lip_sync, swap=swap)
+                   lip_sync=lip_sync, lip_offset_ms=lip_offset_ms, swap=swap)
         write(dest, job)
         store.thread = threading.Thread(target=_render, args=(store, job, dest, work, folder, p,
                                          text, speed, vs_id, source, face, slide, recorded), daemon=True)
@@ -124,7 +127,7 @@ def _render(store, job, dest, work, folder, p, text, speed, vs_id, source, face,
             raise RuntimeError("Səsləndirmə alınmadı.")
         if fmt == "mp4":
             video.render(video=source, audio=audio, output=out, portrait=face, background=slide,
-                         lip_sync=job["lip_sync"], cancelled=stopped,
+                         lip_sync=job["lip_sync"], lip_offset_ms=job["lip_offset_ms"], cancelled=stopped,
                          progress=lambda r, msg: update(weight + r * (.96 - weight), msg))
         elif fmt == "mp3":
             media.mp3(audio, out, stopped)

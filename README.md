@@ -24,6 +24,15 @@ Müəllim bir dəfə öz səsini və görüntüsünü yazır. Sonrakı dərslər
 
 DərsStudio ayrıca proqramdır. ChatGPT və Claude hesabına daxil olmur. Dərs mətnini həmin tətbiqlərdən əl ilə köçürə bilərsiniz. Slayd və ekran videosunun öz səsi montaja daxil edilmir. Bir dərs üçün bir fon faylı seçilir.
 
+## Dodaq hərəkətlərinin vaxtı
+
+MP4 üçün **Dodaq hərəkətlərini yeni səsə uyğunlaşdır** seçimini aktiv edin. Əvvəlcə **Avtomatik** ilə qısa bir cümlə hazırlayın. Proqram hər kadr üçün səsin uyğun hissəsini hesablayır. Uzun videonun hissələri birləşəndə də model növbəti hissənin başlanğıcını eşidir.
+
+- Ağız səsdən əvvəl açılırsa, **40 ms daha gec** seçin.
+- Söz başlayandan sonra açılırsa, **40 ms daha tez** seçin.
+
+Bir addım bir kadra uyğundur. Hər iki istiqamətdə 200 ms-ə qədər düzəliş edə bilərsiniz. Düzəliş yalnız ağız hərəkətinə aiddir. Eyni səslə bir neçə variantı müqayisə etmək üçün əvvəlcə WAV hazırlayın və hər sınaqda **Nəticələr** bölməsindən **Bu səslə video hazırla** seçin.
+
 ## Səs və görüntü necə hazırlanır?
 
 - [LocalDoc](https://huggingface.co/LocalDoc/omnivoice-azerbaijani) Azərbaycan dilində mətn üçün standart seçimdir. [OmniVoice](https://github.com/k2-fsa/OmniVoice) nümunənin səs xüsusiyyətlərini çıxarır və eyni profilin gələcək dərsləri üçün saxlayır. Hər müəllim üçün modeli yenidən təlim keçməyə ehtiyac yoxdur.

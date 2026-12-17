@@ -135,11 +135,11 @@ def create_app(data_dir: Path | None = None, *, on_ready=None) -> FastAPI:
                    lip_sync: bool = Form(False), swap: bool = Form(False), vs_id: str = Form(""),
                    recording: UploadFile | None = None, saved_audio: str = Form(""), clip: UploadFile | None = None,
                    background: UploadFile | None = None, portrait: UploadFile | None = None,
-                   consent: bool = Form(False)):
+                   consent: bool = Form(False), lip_offset_ms: int = Form(0)):
         return workflow.start(store, engine=engine, format=format, name=name, profile=profile, text=text,
                               speed=speed, lip_sync=lip_sync, swap=swap, vs_id=vs_id, recording=recording,
                               clip=clip, background=background, portrait=portrait, consent=consent,
-                              saved_audio=saved_audio)
+                              saved_audio=saved_audio, lip_offset_ms=lip_offset_ms)
 
     @api.get("/api/jobs/{key}")
     def get_job(key: str):

@@ -21,6 +21,13 @@ Cancelled = Callable[[], bool]
 _ROOT = Path(__file__).resolve().parent.parent
 _MAX_SECONDS = 7200
 _FPS = 25
+_SPEECH_RATE = 16_000
+_FRAME_MS = 1000 // _FPS
+# The pinned Wav2Lip adapter takes 16 forward mel columns, 80 columns/s.
+_LOOKAHEAD = 16 * _SPEECH_RATE // 80
+# Centre the forward window on the video frame (about two frames),
+# then allow one frame for the observed lead in the bundled GAN model.
+_LIP_DELAY_FRAMES = 3
 # Exclude playlist, network and script demuxers for user-provided files.
 _INPUT = [
     "-protocol_whitelist", "file", "-format_whitelist",
@@ -242,9 +249,34 @@ def _progress(progress: Progress, start: float, end: float, title: str, duration
 _CHUNK_SECONDS = 180
 
 
+def valid_lip_offset(value: int) -> bool:
+    return type(value) is int and -200 <= value <= 200 and value % _FRAME_MS == 0
+
+
+def _lip_track(audio: Path, track: Path, first: int, count: int,
+               offset_ms: int, cancelled: Cancelled) -> None:
+    """Build only the model's timing track. Never delay or pad the exported speech."""
+    # Anchor every segment to the original clock. Positive values delay the
+    # mouth. Only the start of the full recording may need leading silence.
+    sample_step = _SPEECH_RATE // _FPS
+    position = (first - _LIP_DELAY_FRAMES - offset_ms // _FRAME_MS) * sample_step
+    needed = count * sample_step + _LOOKAHEAD
+    # Read past each internal cut so the final frames still see real speech.
+    # Pad only if the requested window reaches beyond the recording.
+    filters = [f"aresample={_SPEECH_RATE}", "asetpts=PTS-STARTPTS"]
+    if position < 0:
+        filters.append(f"adelay={-position}S:all=1")
+    filters.extend([f"apad=whole_len={needed}", f"atrim=end_sample={needed}"])
+    _run([
+        *_FFMPEG, "-ss", str(max(0, position) / _SPEECH_RATE), *_INPUT, "-i", str(audio),
+        "-map", "0:a:0", "-vn", "-af", ",".join(filters), "-ar", str(_SPEECH_RATE),
+        "-ac", "1", "-c:a", "pcm_s16le", "-map_metadata", "-1", str(track),
+    ], folder=track.parent, cancelled=cancelled, message="Səs sinxronlaşdırma üçün hazırlanmadı.")
+
+
 def _process_face(
     video: Path, audio: Path, portrait: Path | None, lip_sync: bool, folder: Path,
-    info: dict, duration: float, progress: Progress, cancelled: Cancelled,
+    info: dict, duration: float, progress: Progress, cancelled: Cancelled, lip_offset_ms: int = 0,
 ) -> Path:
     root, python = _face_paths()
     target, image, track = folder / "presenter.mp4", folder / "portrait.png", folder / "speech.wav"
@@ -270,9 +302,10 @@ def _process_face(
     count = math.ceil(length / _CHUNK_SECONDS)
     segments = []
     for idx in range(count):
-        start = (idx * frames // count) / _FPS
-        end = ((idx + 1) * frames // count) / _FPS
-        seconds = end - start
+        first = idx * frames // count
+        frame_count = (idx + 1) * frames // count - first
+        start = first / _FPS
+        seconds = frame_count / _FPS
         lo, hi = 0.04 + 0.76 * idx / count, 0.04 + 0.76 * (idx + 1) / count
         mid = lo + 0.10 * (hi - lo)
         processed = folder / f"segment-{idx}.mp4"
@@ -283,11 +316,7 @@ def _process_face(
         ], folder=folder, cancelled=cancelled, message=failure,
             update=_progress(progress, lo, mid, "Görüntü hazırlanır", seconds))
         if lip_sync:
-            _run([
-                *_FFMPEG, "-ss", str(start), *_INPUT, "-i", str(audio), "-map", "0:a:0",
-                "-vn", "-t", str(seconds), "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le",
-                "-map_metadata", "-1", str(track),
-            ], folder=folder, cancelled=cancelled, message="Səs sinxronlaşdırma üçün hazırlanmadı.")
+            _lip_track(audio, track, first, frame_count, lip_offset_ms, cancelled)
 
         # Processor discovery uses paths relative to FaceFusion's checkout.
         # Temporary frames and the job records containing file paths stay private.
@@ -326,10 +355,12 @@ def _process_face(
 
 def render(
     *, video: Path, audio: Path, output: Path, portrait: Path | None, background: Path | None,
-    lip_sync: bool, progress: Progress, cancelled: Cancelled,
+    lip_sync: bool, progress: Progress, cancelled: Cancelled, lip_offset_ms: int = 0,
 ) -> None:
     """Render a teacher video or lower-right inset. Only narration is audible."""
     _check(cancelled)
+    if not valid_lip_offset(lip_offset_ms) or (lip_offset_ms and not lip_sync):
+        raise RuntimeError("Dodaq sinxronu üçün vaxt düzəlişini yoxlayın.")
     if not ffmpeg_ready():
         raise RuntimeError("FFmpeg və FFprobe tapılmadı. Quraşdırmanı yoxlayın.")
     needs_face = portrait is not None or lip_sync
@@ -350,7 +381,7 @@ def render(
             raise RuntimeError("Səs müddəti 0,04 saniyədən 2 saata qədər olmalıdır.")
         if needs_face:
             video = _process_face(video, audio, portrait.resolve() if portrait else None, lip_sync,
-                                  folder, info, duration, progress, cancelled)
+                                  folder, info, duration, progress, cancelled, lip_offset_ms)
 
         # A lip-synced track already covers the narration. Looping it could
         # show the opening mouth pose again if a processor drops a frame.
