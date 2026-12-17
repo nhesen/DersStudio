@@ -1,6 +1,7 @@
 __pycache__/
 .venv*/
 .face-venv/
+.face-cuda-venv/
 .tools/
 .env*
 *.pyc

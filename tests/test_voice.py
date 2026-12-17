@@ -16,6 +16,13 @@ class TextTests(unittest.TestCase):
             ("2026-cı il", "iki min iyirmi altıncı il"),
             ("1-ci, 2-ci, 3-cü", "birinci, ikinci, üçüncü"),
             ("1.05", "bir tam yüzdə beş"), ("-3,7", "mənfi üç tam onda yeddi"),
+            ("−0,05°C!", "mənfi sıfır tam yüzdə beş dərəcə Selsi!"),
+            ("10-dan 13-ə", "ondan on üçə"),
+            ("2 kq, 15sm, 70 ₼.", "iki kiloqram, on beş santimetr, yetmiş manat."),
+            ("5 kq-lıq", "beş kiloqramlıq"),
+            ("20 m/s, 72 km/saat", "saniyədə iyirmi metr, saatda yetmiş iki kilometr"),
+            ("5 m², 10 metr, 7 km/s", "beş m², on metr, yeddi km/s"),
+            ("90%-dən 95%-ə", "doxsan faizdən doxsan beş faizə"),
             ("90%-i", "doxsan faizi"), ("75 %", "yetmiş beş faiz"),
             ("012", "sıfır bir iki"), ("1050012", "bir milyon əlli min on iki"),
             ("Bu sualı həll edin.", "Bu sualı həll edin."),
@@ -76,6 +83,29 @@ class WorkerTests(unittest.TestCase):
         with wave.open(str(self.out)) as wav:
             self.assertEqual(wav.getnframes(), 240)
         self.assertEqual(set(self.folder.iterdir()), {script, self.ref, self.out})
+
+    @patch.object(voice, "voice_installed", return_value=True)
+    def test_short_wav_preserves_existing_output(self, _):
+        self.out.write_bytes(b"previous")
+
+        def incomplete(job, *_):
+            path = Path(job["output"])
+            with wave.open(str(path), "wb") as audio:
+                audio.setparams((1, 2, 24000, 0, "NONE", ""))
+                audio.writeframes(bytes(480))
+            path.write_bytes(path.read_bytes()[:-1])
+
+        with patch.object(voice, "_run_worker", incomplete):
+            with self.assertRaisesRegex(RuntimeError, "WAV"):
+                voice.synthesize(**self.args)
+        self.assertEqual(self.out.read_bytes(), b"previous")
+
+    def test_invalid_worker_event(self):
+        script = self.folder / "voice_worker.py"
+        script.write_text("print('DERS:{invalid}')\n", encoding="utf-8")
+        with patch.object(voice, "__file__", str(script)):
+            with self.assertRaisesRegex(RuntimeError, "cavabı"):
+                voice._run_worker({}, lambda *_: None, lambda: False)
 
     @patch.object(voice, "voice_installed", return_value=True)
     def test_cancel_kills_worker_and_discards_incomplete_audio(self, _):

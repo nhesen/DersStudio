@@ -1,5 +1,4 @@
 """A single renderer keeps CPU/GPU use predictable on personal machines."""
-from pathlib import Path
 import os
 import shutil
 import threading
@@ -7,7 +6,7 @@ import threading
 from fastapi import HTTPException
 
 from . import external, media, video, voice
-from .storage import allocate, safe, read, write
+from .storage import allocate, safe, read, write, asset_path, output_path
 
 
 def check(condition, message):
@@ -16,7 +15,7 @@ def check(condition, message):
 
 
 def start(store, *, name, profile, engine, text, speed, format, lip_sync, swap, vs_id,
-          recording, clip, background, portrait, consent):
+          recording, clip, background, portrait, consent, saved_audio=""):
     check(consent, "Şəxsi səs və görüntüdən istifadə hüququnu təsdiqləyin.")
     check(format in {"mp3", "wav", "mp4"}, "Format yanlışdır.")
     check(engine in {"localdoc", "omnivoice", "upload", "voicestudio", "original"}, "Səs üsulunu seçin.")
@@ -30,16 +29,27 @@ def start(store, *, name, profile, engine, text, speed, format, lip_sync, swap, 
         check(.75 <= speed <= 1.25, "Sürət 0.75–1.25 arasında olmalıdır.")
     if engine == "voicestudio":
         check(0 < len(vs_id) <= 180, "VoiceStudio profilini seçin.")
-    if engine == "upload":
+    if saved_audio:
+        check(engine == "upload" and is_video and recording is None,
+              "Saxlanmış səs yalnız MP4 üçün ayrıca seçilə bilər.")
+    elif engine == "upload":
         check(recording is not None, "Hazır səs faylını seçin.")
     with store.lock:
         if store.active:
             raise HTTPException(409, "Hazırda başqa bir dərs hazırlanır.")
         folder = safe(store.profiles, profile) if profile else None
         p = read(folder) if folder else {}
+        if saved_audio:
+            previous = safe(store.jobs, saved_audio)
+            result = read(previous)
+            check(result["format"] in ("wav", "mp3"), "Saxlanmış WAV və ya MP3 seçin.")
+            recorded = output_path(previous, result)
         if engine in {"localdoc", "omnivoice"}:
             check(p.get("reference"), "Əvvəlcə səs nümunəsi olan profil yaradın.")
-            check(voice.voice_installed(), "Səs modeli üçün Python paketləri quraşdırılmayıb. Quraşdırma bölməsinə keçin.")
+            asset_path(folder, p, "reference")
+            check(engine != "localdoc" or not voice.localdoc_incomplete(),
+                  "LocalDoc yarımçıq yüklənib. --voice ilə quraşdırmanı tamamlayın.")
+            check(voice.voice_installed(), "Səs modulu hazır deyil. Quraşdırma bölməsinə keçin.")
         if is_video:
             check(clip or p.get("video"), "Çıxış üçün danışan şəxsin videosunu seçin.")
             check(not swap or portrait or p.get("portrait"), "Üz dəyişimi üçün portret seçin.")
@@ -49,21 +59,25 @@ def start(store, *, name, profile, engine, text, speed, format, lip_sync, swap, 
         work = dest / "work"
         work.mkdir(mode=0o700)
         store.active = job["id"]
+        store.audio_source = saved_audio or None
         store.stop.clear()
 
     def selected(file, key, kinds, limit):
         if file:
             return media.upload(file, work, key, kinds, limit)
         if folder and p.get(key):
-            return folder / p[key]
+            return asset_path(folder, p, key)
         return None
 
     try:
         source = selected(clip, "video", media.VIDEO, 1024) if is_video else None
+        if engine == "original":
+            check("audio" in media.probe(source)[0], "Seçilmiş videoda orijinal səs yoxdur.")
         face = selected(portrait, "portrait", media.PICTURE, 24) if swap else None
         slide = selected(background, "background", media.VIDEO | media.PICTURE, 1024) if background else None
-        recorded = selected(recording, "audio", media.AUDIO | media.VIDEO, 512) if engine == "upload" else source
-        job.update(name=name.strip()[:90] or "Adsız dərs", profile=p.get("name", ""), format=format,
+        if not saved_audio:
+            recorded = selected(recording, "audio", media.AUDIO | media.VIDEO, 512) if engine == "upload" else source
+        job.update(name=name.strip()[:90] or "Adsız dərs", profile=p.get("name", ""), profile_id=profile, format=format,
                    status="running", engine=engine, progress=0, message="Hazırlanır", duration=0,
                    lip_sync=lip_sync, swap=swap)
         write(dest, job)
@@ -74,7 +88,7 @@ def start(store, *, name, profile, engine, text, speed, format, lip_sync, swap, 
     except BaseException:
         shutil.rmtree(dest, ignore_errors=True)
         with store.lock:
-            store.active = None
+            store.active = store.audio_source = None
         raise
 
 
@@ -102,7 +116,7 @@ def _render(store, job, dest, work, folder, p, text, speed, vs_id, source, face,
             if engine == "voicestudio":
                 external.synthesize(voice_id=vs_id, **kwargs)
             else:
-                voice.synthesize(engine=engine, reference=folder / p["reference"],
+                voice.synthesize(engine=engine, reference=asset_path(folder, p, "reference"),
                                  transcript=p["transcript"], **kwargs)
         update(weight, "Səs yoxlanılır")
         streams, duration = media.probe(audio)
@@ -142,4 +156,4 @@ def _render(store, job, dest, work, folder, p, text, speed, vs_id, source, face,
             try:
                 write(dest, job)
             finally:
-                store.active = None
+                store.active = store.audio_source = None

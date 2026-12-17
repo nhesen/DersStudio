@@ -16,12 +16,28 @@ from typing import Callable
 import unicodedata
 import wave
 
+from scripts.weights import files_present
+
+_LOCALDOC = Path(__file__).resolve().parents[1] / ".tools" / "localdoc"
 _PACKAGES = ("omnivoice", "torch", "torchaudio", "transformers", "soundfile", "safetensors")
 _ONES = "sıfır bir iki üç dörd beş altı yeddi səkkiz doqquz".split()
 _TENS = "sıfır on iyirmi otuz qırx əlli altmış yetmiş səksən doxsan".split()
 _SCALES = ("", "min", "milyon", "milyard", "trilyon", "kvadrilyon")
-_NUMBER = re.compile(r"(?<!\w)(-?)([0-9]+)(?:[,.]([0-9]+))?(-c[ıiuü])?([ \t]*%)?(?!\w)")
+_UNITS = {
+    "%": "faiz", "₼": "manat", "AZN": "manat", "°C": "dərəcə Selsi",
+    "mm": "millimetr", "sm": "santimetr", "cm": "santimetr", "m": "metr", "km": "kilometr",
+    "kq": "kiloqram", "kg": "kiloqram", "ml": "millilitr", "l": "litr",
+    "Hz": "hers", "kHz": "kilohers", "MHz": "meqahers",
+    "m/s": "metr", "km/saat": "kilometr",
+}
+_UNIT_PATTERN = "|".join(map(re.escape, sorted(_UNITS, key=len, reverse=True)))
+_NUMBER = re.compile(
+    r"(?<!\w)([-−]?)([0-9]+)(?:[,.]([0-9]+))?"
+    rf"(?:(-c[ıiuü])|[ \t]*({_UNIT_PATTERN})(?![/^]))?"
+    r"(?:-(d[aə]n?|d[ıiuü]r|[yl]?[aə]|n?[ıiuü]n?|l[aə]r|l[ıiuü][kq]))?(?!\w)"
+)
 _INSTALL_ERROR = "Səs modulu hazır deyil. requirements-voice.txt paketlərini quraşdırın."
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def _integer(digits: str) -> str:
@@ -49,7 +65,7 @@ def _integer(digits: str) -> str:
 
 
 def _number(match: re.Match) -> str:
-    sign, whole, fraction, ordinal, percent = match.groups()
+    sign, whole, fraction, ordinal, unit, ending = match.groups()
     spoken = _integer(whole)
     if fraction:
         if len(fraction) <= 3:
@@ -62,7 +78,11 @@ def _number(match: re.Match) -> str:
                    "ö": "ü", "ü": "ü", "o": "u", "u": "u"}
         v = next(harmony[c] for c in reversed(spoken) if c in harmony)
         spoken += ("" if spoken[-1] in harmony else v) + "nc" + v
-    return ("mənfi " if sign else "") + spoken + (" faiz" if percent else "")
+    spoken = ("mənfi " if sign else "") + spoken
+    if unit:
+        prefix = {"m/s": "saniyədə ", "km/saat": "saatda "}.get(unit, "")
+        spoken = prefix + spoken + " " + _UNITS[unit]
+    return spoken + (ending or "")
 
 
 def normalize_text(text: str) -> str:
@@ -70,7 +90,7 @@ def normalize_text(text: str) -> str:
     text = unicodedata.normalize("NFC", text).replace("\u00a0", " ")
     text = re.sub(r"(?<=[0-9])[ \t]*(?=[a-zA-ZəƏüÜçÇğĞöÖşŞıİ])", " ", text)
     text = _NUMBER.sub(_number, text)
-    return re.sub(r"\bfaiz-([a-zəçğıöşü]+)\b", r"faiz\1", text).strip()
+    return text.strip()
 
 
 def split_text(text: str, limit: int = 280) -> list[str]:
@@ -100,6 +120,13 @@ def _python() -> str:
     return os.environ.get("DERS_VOICE_PYTHON") or sys.executable
 
 
+def localdoc_incomplete() -> bool:
+    # A fresh manual installation can still use the first-run Hugging Face
+    # download. Do not start a second download after an interrupted setup.
+    return (not os.environ.get("DERS_LOCALDOC_MODEL") and _LOCALDOC.exists()
+            and (not (_LOCALDOC / ".complete").is_file() or not files_present("voice", _LOCALDOC)))
+
+
 def voice_installed() -> bool:
     """Lightweight dependency check. Model weights download on first use."""
     if _python() == sys.executable:
@@ -109,7 +136,7 @@ def voice_installed() -> bool:
                  "sys.exit(not all(i.find_spec(p) for p in sys.argv[1:]))")
         return subprocess.run([_python(), "-c", probe, *_PACKAGES],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              timeout=6).returncode == 0
+                              creationflags=_NO_WINDOW, timeout=6).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 
@@ -119,30 +146,41 @@ def _run_worker(payload: dict, progress: Callable, cancelled: Callable) -> None:
     cmd = [_python(), "-X", "utf8", "-u", str(Path(__file__).with_name("voice_worker.py"))]
     try:
         worker = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=subprocess.DEVNULL)
+                                  stderr=subprocess.DEVNULL, creationflags=_NO_WINDOW)
     except OSError:
         raise RuntimeError(_INSTALL_ERROR) from None
     messages = queue.SimpleQueue()
+
+    def send_job():
+        # Long scripts can exceed the pipe buffer before the worker starts reading.
+        try:
+            with worker.stdin as stream:
+                stream.write(json.dumps(payload).encode())
+        except OSError:
+            pass  # The worker exited or was cancelled.
 
     def read_events():
         try:
             for line in worker.stdout:
                 if line.startswith(b"DERS:"):
-                    messages.put(json.loads(line[5:]))
+                    event = json.loads(line[5:])
+                    if not isinstance(event, dict):
+                        raise ValueError()
+                    messages.put(event)
+        except (ValueError, RecursionError):
+            messages.put({"error": "Səs modulunun cavabı oxunmadı."})
         finally:
             messages.put(None)
 
     reader = threading.Thread(target=read_events, daemon=True)
+    writer = threading.Thread(target=send_job, daemon=True)
     reader.start()
+    writer.start()
     try:
-        try:
-            worker.stdin.write(json.dumps(payload).encode())
-            worker.stdin.close()
-        except BrokenPipeError:
-            pass
         stage, fraction = "Səs modulu başladılır", 0.0
         started = last_update = time.monotonic()
-        while True:
+        eof = False
+        while not eof or worker.poll() is None:
             if cancelled():
                 raise RuntimeError("Səsləndirmə dayandırıldı.")
             try:
@@ -154,10 +192,14 @@ def _run_worker(payload: dict, progress: Callable, cancelled: Callable) -> None:
                     last_update = now
                 continue
             if event is None:
-                break
+                eof = True
+                continue
             if "error" in event:
                 raise RuntimeError(event["error"])
-            stage, fraction = event["message"], event["fraction"]
+            stage, fraction = event.get("message"), event.get("fraction")
+            if (not isinstance(stage, str) or not isinstance(fraction, (float, int))
+                    or not 0 <= fraction <= 1):
+                raise RuntimeError("Səs modulunun cavabı oxunmadı.")
             progress(fraction, stage)
             last_update = time.monotonic()
         if worker.wait() or fraction != 1:
@@ -171,8 +213,8 @@ def _run_worker(payload: dict, progress: Callable, cancelled: Callable) -> None:
                 worker.kill()
                 worker.wait()
         reader.join(timeout=2)
+        writer.join(timeout=2)
         worker.stdout.close()
-        worker.stdin.close()
 
 
 def synthesize(*, engine: str, reference: Path, transcript: str, text: str, speed: float,
@@ -201,7 +243,11 @@ def synthesize(*, engine: str, reference: Path, transcript: str, text: str, spee
             raise RuntimeError("Səsləndirmə dayandırıldı.")
         try:
             with wave.open(str(temp), "rb") as audio:
-                if audio.getnframes() <= 0 or audio.getnchannels() != 1:
+                if audio.getnframes() <= 0 or audio.getnchannels() != 1 or audio.getsampwidth() != 2:
+                    raise wave.Error()
+                # A valid header alone does not guarantee that the final chunk was written.
+                audio.setpos(audio.getnframes() - 1)
+                if len(audio.readframes(1)) != 2:
                     raise wave.Error()
         except (OSError, EOFError, wave.Error):
             raise RuntimeError("Səs modeli etibarlı WAV faylı yaratmadı.") from None

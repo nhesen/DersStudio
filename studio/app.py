@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import external, media, video, voice, workflow
-from .storage import Store, home, records, safe, read, write, allocate
+from .storage import Store, home, records, safe, read, write, allocate, asset_path, output_path
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
 
@@ -19,16 +19,16 @@ def error(message, status=400):
     return JSONResponse({"detail": message}, status_code=status)
 
 
-def create_app(data_dir: Path | None = None) -> FastAPI:
+def create_app(data_dir: Path | None = None, *, on_ready=None) -> FastAPI:
     store = Store(data_dir or home())
     token = secrets.token_urlsafe(32)
 
     @asynccontextmanager
     async def lifetime(app):
-        yield
-        store.stop.set()
-        if store.thread and store.thread.is_alive():
-            store.thread.join(timeout=10)
+        with store.session():
+            if on_ready:
+                on_ready()
+            yield
 
     api = FastAPI(title="DərsStudio", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifetime)
 
@@ -73,7 +73,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         tools = {"ffmpeg": video.ffmpeg_ready(), "voice": voice.voice_installed(), "face": video.face_installed()}
         with store.lock:
             profiles = [{k: v for k, v in p.items() if k != "transcript"} for p in records(store.profiles)]
-            return dict(token=token, profiles=profiles, jobs=records(store.jobs), active=store.active, tools=tools)
+            jobs = records(store.jobs)
+            # An upload can still fail before its job becomes visible.
+            active = store.active if any(j["id"] == store.active for j in jobs) else None
+            return dict(token=token, profiles=profiles, jobs=jobs, active=active, tools=tools,
+                        localdoc_incomplete=voice.localdoc_incomplete(), face_cuda=video.face_cuda())
 
     @api.get("/api/voices")
     def vstudio():
@@ -115,12 +119,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def sample(key: str, asset: str):
         folder = safe(store.profiles, key)
         p = read(folder)
-        if asset not in {"reference", "video", "portrait"} or not p.get(asset):
-            raise HTTPException(404, "Fayl tapılmadı.")
-        path = (folder / p[asset]).resolve()
-        if path.parent != folder or not path.is_file():
-            raise HTTPException(404, "Fayl tapılmadı.")
-        return FileResponse(path)
+        return FileResponse(asset_path(folder, p, asset))
 
     @api.delete("/api/profiles/{key}")
     def delete_profile(key: str):
@@ -134,12 +133,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def create_job(engine: str = Form(...), format: str = Form(...), name: str = Form(""),
                    profile: str = Form(""), text: str = Form(""), speed: float = Form(1),
                    lip_sync: bool = Form(False), swap: bool = Form(False), vs_id: str = Form(""),
-                   recording: UploadFile | None = None, clip: UploadFile | None = None,
+                   recording: UploadFile | None = None, saved_audio: str = Form(""), clip: UploadFile | None = None,
                    background: UploadFile | None = None, portrait: UploadFile | None = None,
                    consent: bool = Form(False)):
         return workflow.start(store, engine=engine, format=format, name=name, profile=profile, text=text,
                               speed=speed, lip_sync=lip_sync, swap=swap, vs_id=vs_id, recording=recording,
-                              clip=clip, background=background, portrait=portrait, consent=consent)
+                              clip=clip, background=background, portrait=portrait, consent=consent,
+                              saved_audio=saved_audio)
 
     @api.get("/api/jobs/{key}")
     def get_job(key: str):
@@ -149,19 +149,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @api.get("/api/jobs/{key}/file")
     def job_file(key: str, download: bool = False):
         job = get_job(key)
-        if job["status"] != "done" or job["format"] not in ("mp4", "wav", "mp3"):
-            raise HTTPException(404, "Fayl hazır deyil.")
-        path = store.jobs / key / ("output." + job["format"])
-        if not path.is_file() or path.is_symlink():
-            raise HTTPException(404, "Fayl tapılmadı.")
+        path = output_path(store.jobs / key, job)
         title = "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in job["name"])
         return FileResponse(path, filename=f"{title}{path.suffix}" if download else None)
 
     @api.delete("/api/jobs/{key}")
     def delete_job(key: str):
         with store.lock:
-            if key == store.active:
-                raise HTTPException(409, "Emal davam edir.")
+            if key in (store.active, store.audio_source):
+                raise HTTPException(409, "Bu nəticədən hazırda istifadə olunur. Emalın bitməsini gözləyin.")
             shutil.rmtree(safe(store.jobs, key))
         return {"ok": True}
 

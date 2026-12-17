@@ -20,15 +20,21 @@ def main():
     try:
         sock.bind(("127.0.0.1", args.port))
     except OSError:
-        cli.error(f"{args.port} portu məşğuldur. --port {args.port+1} ilə yenidən sınayın.")
+        sock.close()
+        cli.error(f"{args.port} portu məşğuldur. Açıq DərsStudio pəncərəsini yoxlayın və ya başqa port seçin.")
     url = f"http://127.0.0.1:{args.port}/"
-    app = create_app()
-    print(f"DərsStudio  {url}    Ctrl+C")
-    if not args.no_browser:
-        threading.Timer(1, webbrowser.open, args=(url,)).start()
+
+    def ready():
+        print(f"DərsStudio  {url}    Ctrl+C", flush=True)
+        if not args.no_browser:
+            threading.Timer(1, webbrowser.open, args=(url,)).start()
+
     try:
-        uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False,
-                                     proxy_headers=False)).run(sockets=[sock])
+        server = uvicorn.Server(uvicorn.Config(create_app(on_ready=ready), log_level="warning",
+                                               access_log=False, proxy_headers=False, lifespan="on"))
+        server.run(sockets=[sock])
+        if not server.started:
+            raise SystemExit(1)
     finally:
         sock.close()
 

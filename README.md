@@ -4,7 +4,7 @@ Müəllim bir dəfə öz səsini və görüntüsünü yazır. Sonrakı dərslər
 
 ## İlk dərs
 
-1. ZIP-i tam açın. Windows 10/11 x64-də **`scripts\AI_Qur.cmd`** faylını işə salın. macOS və Linux-da [ilkin tələbləri](docs/SETUP.md) quraşdırıb layihə qovluğunda `bash start.sh --full` işlədin. Paketlərə əlavə olaraq təxminən **4,88 GB** model faylı endiriləcək.
+1. [Layihəni ZIP kimi endirin](https://github.com/nhesen/DersStudio/archive/refs/heads/main.zip) və tam açın. Windows 10/11 x64-də **`scripts\AI_Qur.cmd`** faylını işə salın. Uyğun NVIDIA kartı olan kompüterdə [GPU üçün quraşdırmanı](docs/SETUP.md#nvidia-gpu) seçə bilərsiniz. macOS və Linux-da [ilkin tələbləri](docs/SETUP.md) quraşdırıb layihə qovluğunda `bash start.sh --full` işlədin. Paketlərə əlavə olaraq təxminən **4,88 GB** model faylı endiriləcək.
 2. Brauzerdə [DərsStudio](http://127.0.0.1:8765/) açıldıqda **Yeni profil** seçin. Ada məsələn, “Fizika” yazın. **Oxumaq üçün nümunə əlavə et** düyməsini basın.
 3. **Video çək** seçin. Sakit otaqda kameraya baxaraq mətni olduğu kimi oxuyun və 8–10 saniyə sonra çəkilişi dayandırın. **Səs nümunəsini bu videodan götür** seçimini işarələyin. Dediyiniz sözlərlə yazı fərqlənirsə, yazını düzəldin. İcazənizi təsdiqləyib profili saxlayın.
 4. **Studiya** bölməsində dərsin adını və mətnini yazın. İlk sınaqda iki qısa cümlə kifayətdir. **LocalDoc**, sonra **MP4** seçin. Dodaq sinxronunu işarələyin. Müəllimin öz videosu ilə işləyirsinizsə, üz dəyişimini bağlı saxlayın.
@@ -17,7 +17,7 @@ Müəllim bir dəfə öz səsini və görüntüsünü yazır. Sonrakı dərslər
 | Məqsəd | Addımlar |
 |---|---|
 | ChatGPT və ya Claude-da hazırlanmış dərs | Mətni köçürün və ya UTF-8 TXT/MD açın. Slayd şəklini və ya hazır ekran videosunu MP4 üçün fon kimi əlavə edin. Müəllim sağ alt küncdə görünür. |
-| Səsi əvvəlcədən dinləmək | MP3 və ya WAV yaradın. Bəyəndiyiniz faylı endirin. Həmin ifanı saxlamaq üçün MP4 hazırlayanda **Hazır səs faylı** seçin. |
+| Səsi əvvəlcədən dinləmək | WAV və ya MP3 yaradın. **Nəticələr** bölməsində səsləndirməni dinləyib **Bu səslə video hazırla** seçin. Hazır səs birbaşa MP4 üçün işlədilir. Mətn təkrar səsləndirilmir. |
 | Hazır avatardakı üzü dəyişmək | İcazəli avatar videosunu və aydın portreti seçin. Səsi saxlamaq üçün **Videonun öz səsi** seçin. Yeni mətnlə səsləndirmək üçün **LocalDoc** və MP4-də hər iki üz seçimini işarələyin. |
 | Öz səs yazısı ilə sadə montaj | **Hazır səs faylı** seçin, video əlavə edin. Sinxron və üz dəyişimi bağlı olanda yalnız FFmpeg işləyir. Bu rejim üçün əsas quraşdırma kifayətdir. |
 | VoiceStudio-da saxlanmış profil | [VoiceStudio](https://github.com/debpalash/VoiceStudio) tətbiqini ayrıca açın, uyğun yerli API-ni aktiv edin. Səs mənbəyində **VoiceStudio** seçin, **Yenilə** düyməsini basın. Azərbaycan dilinin keyfiyyəti həmin tətbiqdəki modeldən asılıdır. |
@@ -27,7 +27,7 @@ DərsStudio ayrıca proqramdır. ChatGPT və Claude hesabına daxil olmur. Dərs
 ## Səs və görüntü necə hazırlanır?
 
 - [LocalDoc](https://huggingface.co/LocalDoc/omnivoice-azerbaijani) Azərbaycan dilində mətn üçün standart seçimdir. [OmniVoice](https://github.com/k2-fsa/OmniVoice) nümunənin səs xüsusiyyətlərini çıxarır və eyni profilin gələcək dərsləri üçün saxlayır. Hər müəllim üçün modeli yenidən təlim keçməyə ehtiyac yoxdur.
-- Uzun mətn cümlələr üzrə hissələrə ayrılır. Sadə rəqəmlər, onluq kəsrlər, sıra sayları və faizlər oxunuşa çevrilir. Tarixləri, düsturları və ixtisarları sözlə yazın. Hədd 30 000 simvoldur. Sürət 0,75–1,25 aralığında dəyişir.
+- Uzun mətn cümlələr üzrə hissələrə ayrılır. Sadə rəqəmlər, onluq kəsrlər, sıra sayları, faizlər və bəzi ölçü vahidləri oxunuşa çevrilir. Məsələn, `20 m/s` ifadəsi “saniyədə iyirmi metr” kimi oxunur. Tarixləri, düsturları və ixtisarları sözlə yazın. Hədd 30 000 simvoldur. Sürət 0,75–1,25 aralığında dəyişir.
 - [FaceFusion 3.9.2](https://github.com/facefusion/facefusion/tree/decc6c9d8f8e014878624452c6e8fe208726b4ec) dodaq hərəkətlərini uyğunlaşdırır və istəyə görə üzü dəyişir. [FFmpeg](https://ffmpeg.org/) səs və görüntünü birləşdirir. Nəticə H.264/AAC MP4 kimi saxlanır.
 - Emal eyni anda bir dərs üçün aparılır. **Dayandır** əmri yarımçıq nəticəni ləğv edir. CPU-da qısa videoya dəqiqələr sərf oluna bilər. Uzun dərsi əvvəlcə hissələrə bölmək məsləhətdir.
 

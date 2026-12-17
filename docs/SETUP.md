@@ -30,12 +30,24 @@ Sonrakı açılışlarda `bash start.sh` işlədin. Apple Silicon-da səs modulu
 | Açmadan quraşdırmaq | `.\Baslat.cmd --full --setup-only` | `bash start.sh --full --setup-only` |
 | Brauzeri avtomatik açmadan başqa portda başlatmaq | `.\Baslat.cmd --port 8766 --no-browser` | `bash start.sh --port 8766 --no-browser` |
 
-Windows və Linux-da quraşdırıcı standart olaraq CPU paketlərindən istifadə edir. NVIDIA sürücüsü CUDA 12.8-i dəstəkləyirsə, səs modulu üçün `--voice --cuda` seçin. Bu seçim yalnız PyTorch-a aiddir. CPU-ya qayıtmaq üçün quraşdırıcını `--voice` ilə yenidən başladın. FaceFusion ayrıca CPU mühitində işləyir və xüsusən uzun videolarda ləng ola bilər. İlk sınağı bir neçə saniyəlik video ilə edin.
+## NVIDIA GPU
+
+Windows və Linux x64-də standart quraşdırma CPU üçündür. CUDA 12.8-i dəstəkləyən NVIDIA sürücüsü və uyğun videokartınız varsa, əvvəlcə proqramı bağlayın. Windows-da **`scripts\GPU_Qur.cmd`** faylını açın. Linux-da **`bash start.sh --full --cuda`** işlədin. CUDA kitabxanaları üçün əlavə disk sahəsi lazımdır. Sonrakı açılışlarda adi `Baslat.cmd` və ya `bash start.sh` kifayətdir.
+
+| Hansı hissə GPU-da işləsin? | Windows PowerShell | Linux |
+|---|---|---|
+| Səs və üz emalı | `.\Baslat.cmd --full --cuda` | `bash start.sh --full --cuda` |
+| Yalnız səs modulunu dəyiş | `.\Baslat.cmd --voice --cuda` | `bash start.sh --voice --cuda` |
+| Yalnız üz modulunu dəyiş | `.\Baslat.cmd --face --cuda` | `bash start.sh --face --cuda` |
+
+Səs quraşdırıcısı PyTorch ilə kiçik CUDA hesablaması aparır. FaceFusion üçün [ONNX Runtime](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html) ayrıca yoxlanılır. Bu yoxlama və model fayllarının təsdiqi uğurla bitəndə [CUDA rejimi](https://docs.facefusion.io/usage/cli-arguments/execution) yadda saxlanılır. Səs mərhələsində aktiv cihaz göstərilir. Üz emalı üçün seçilən rejimi **Quraşdırma** bölməsində yoxlayın. MP4 yığılması və H.264 kodlaşdırması CPU-da qalır.
+
+Əvvəlcə qısa mətnlə sınayın. CUDA sınağı uğurlu olsa belə, böyük model üçün videoyaddaş kifayət etməyə bilər. CPU-ya qayıtmaq üçün eyni quraşdırma əmrindən `--cuda` seçimini çıxarın. Windows-da hər iki modulu CPU-ya qaytarmaq üçün `scripts\AI_Qur.cmd` işlədə bilərsiniz.
 
 ## Hansı fayllar hara yazılır?
 
 - `.venv` əsas tətbiqin və əlavə səs modulunun Python mühitidir.
-- `.tools/facefusion` daxilinə [FaceFusion 3.9.2](https://github.com/facefusion/facefusion/tree/decc6c9d8f8e014878624452c6e8fe208726b4ec) yoxlanmış arxivdən çıxarılır. Paketlər yalnız `.face-venv` daxilində quraşdırılır. Python 3.11 üçün NumPy 2.4.6 və SciPy 1.17.1 seçilir. Digər versiyalar həmin buraxılışdakı siyahıya uyğundur.
+- `.tools/facefusion` daxilinə [FaceFusion 3.9.2](https://github.com/facefusion/facefusion/tree/decc6c9d8f8e014878624452c6e8fe208726b4ec) yoxlanmış arxivdən çıxarılır. CPU paketləri `.face-venv`, CUDA 12 paketləri isə `.face-cuda-venv` daxilindədir. GPU versiyası üçün həmin buraxılışın [CUDA 12 seçiminə](https://github.com/facefusion/facefusion/blob/decc6c9d8f8e014878624452c6e8fe208726b4ec/facefusion/installer.py) uyğun `onnxruntime-gpu==1.24.4` işlədilir. Python 3.11 üçün NumPy 2.4.6 və SciPy 1.17.1 seçilir.
 - [LocalDoc](https://huggingface.co/LocalDoc/omnivoice-azerbaijani) və [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice) üçün standart Azərbaycan dili modeli və [səs tokenizer-i](https://huggingface.co/eustlb/higgs-audio-v2-tokenizer) `.tools/localdoc` qovluğuna endirilir. Əlavə çoxdilli OmniVoice ilk istifadədə Hugging Face keşinə, FaceFusion modelləri isə quraşdırma zamanı `.tools/facefusion/.assets/models` qovluğuna yazılır. Lisenziya şərtləri modelə görə dəyişir. İstinad olaraq [FaceFusion model lisenziyalarına](https://docs.facefusion.io/introduction/licenses) baxın. LocalDoc və OmniVoice çəkiləri qeyri-kommersiya istifadəsi üçündür.
 - Şəxsi profillər və nəticələr Windows-da `%LOCALAPPDATA%\DersStudio`, macOS-da `~/Library/Application Support/DersStudio`, Linux-da `~/.local/share/DersStudio` daxilindədir. Yalnız özünüzə aid və ya açıq icazə aldığınız səs və görüntünü istifadə edin. Bu qovluqları paylaşmayın.
 
@@ -54,7 +66,7 @@ FaceFusion prosesi işləyərkən model axtarışı üçün şəbəkəyə çıxm
 
 ## Çətinlik yaranarsa
 
-- **İnternet kəsildi.** Eyni əmri yenidən başladın. Yüklənmiş paketlər keşdə olduqca təkrar istifadə ediləcək. Model fayllarının yoxlanması üçün Windows-da `.\Baslat.cmd --full --setup-only`, Unix-də `bash start.sh --full --setup-only` işlədin. Qismən enmiş fayllar server imkan verdikdə qaldığı yerdən davam edir.
-- **Port məşğuldur.** Açıq olan DərsStudio pəncərəsini yoxlayın və ya `--port 8766` seçin.
+- **İnternet kəsildi.** Eyni əmri yenidən başladın. GPU istifadə edirsinizsə, `--cuda` seçimini saxlayın. Qismən enmiş fayllar server imkan verdikdə qaldığı yerdən davam edir. İnterfeys çatışmayan faylları və ölçüləri yoxlayır. SHA-256 yoxlamasını təkrarlamaq üçün quraşdırma əmrinə `--setup-only` əlavə edin.
+- **Port məşğuldur.** Açıq olan DərsStudio pəncərəsini yoxlayın. Portu başqa proqram tutubsa, `--port 8766` seçin. Eyni məlumat qovluğu ilə iki DərsStudio nüsxəsi işləmir. Ayrı nüsxə üçün həm başqa port, həm də ayrıca `DERS_HOME` qovluğu seçin.
 - **Windows-da Python və ya kitabxana açılmır.** Python 3.12 x64-ü [python.org](https://www.python.org/downloads/windows/) üzərindən quraşdırıb yenidən başladın. DLL xətalarında [Microsoft Visual C++ x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) komponentini yoxlayın.
 - **Qovluq köçürülüb və ya versiya uyğun gəlmir.** Proqramı dayandırın. Uyğun olmayan `.venv`, `.face-venv` və ya `.tools/facefusion` qovluğunun adını dəyişib lazım olan quraşdırmanı təkrar başladın. Sistem əvvəlki FaceFusion qovluğunu özbaşına silmir.

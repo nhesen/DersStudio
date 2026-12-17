@@ -83,6 +83,19 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(self.log, sorted(self.log))
         self.assertEqual(self.log[-1], 1)
 
+    def test_anamorphic_presenter_and_background_keep_display_shape(self):
+        wide = self.folder / "widescreen.mp4"
+        _ffmpeg("-i", str(self.teacher), "-an", "-vf", "setsar=4/3",
+                "-c:v", "libx264", "-threads:v", "1", str(wide))
+        self.assertEqual(_streams(wide)["video"]["display_aspect_ratio"], "16:9")
+        for field in ("video", "background"):
+            with self.subTest(field=field):
+                video.render(**{**self.options, field: wide})
+                out = _streams(self.output)["video"]
+                self.assertEqual(out["sample_aspect_ratio"], "1:1")
+                self.assertEqual(out["display_aspect_ratio"], "16:9")
+                self.assertEqual((out["width"], out["height"]), (320, 180))
+
     def test_short_audio_trims_long_clip(self):
         short = self.folder / "short.wav"
         _ffmpeg("-i", str(self.audio), "-t", "0.2", str(short))
@@ -153,9 +166,20 @@ class VideoTests(unittest.TestCase):
             "shutil.copyfile(args[args.index('--target-path')+1],args[args.index('--output-path')+1])\n",
             encoding="utf-8",
         )
+        # 1.30 s spans 32.5 frames. The export must include the final dark
+        # frame rather than rounding down and looping the opening white frame.
+        change = self.folder / "change.mp4"
+        _ffmpeg("-f", "lavfi", "-i",
+                "color=white:s=240x180:r=25:d=1.6,drawbox=t=fill:color=black:enable='gte(t,0.2)'",
+                "-c:v", "libx264", "-threads:v", "1", str(change))
         with patch.dict(os.environ, DERS_FACE_DIR=str(self.folder), DERS_FACE_PYTHON=sys.executable), \
                 patch.object(video, "_CHUNK_SECONDS", .7), patch.object(video, "face_installed", return_value=True):
-            video.render(**dict(self.options, lip_sync=True, portrait=self.slide))
+            video.render(**dict(self.options, video=change, lip_sync=True, portrait=self.slide))
         self.assertEqual((self.folder / "segments.log").read_text(), "11")
+        pixels = _ffmpeg("-i", str(self.output), "-an", "-vf", "scale=1:1",
+                         "-pix_fmt", "gray", "-f", "rawvideo", "-")
+        self.assertEqual(len(pixels), 33)
+        self.assertGreater(pixels[0], 200)
+        self.assertLess(pixels[-1], 20)
         self.assertAlmostEqual(float(_streams(self.output)["video"]["duration"]), 1.3, delta=.05)
         self.assertEqual(self.log, sorted(self.log))

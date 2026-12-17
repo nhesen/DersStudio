@@ -4,6 +4,7 @@ import time
 import wave
 import json
 import math
+import sys
 from array import array
 from pathlib import Path
 
@@ -38,15 +39,24 @@ def run_ff(args, cancelled=None, timeout=300):
 
 def probe(path):
     data = json.loads(run_ff(["ffprobe", "-v", "error", *INPUT, "-show_entries",
-                      "stream=codec_type,width,height:format=duration", "-of", "json", str(path)], timeout=30))
+                      "stream=codec_type,width,height:stream_disposition=attached_pic:format=duration,format_name",
+                      "-of", "json", str(path)], timeout=30))
     streams = data.get("streams", [])
-    duration = float(data.get("format", {}).get("duration", 0))
+    info = data.get("format", {})
+    try:
+        duration = float(info.get("duration", 0))
+    except (ValueError, TypeError):
+        raise RuntimeError("Fayl müddəti oxunmadı.") from None
     if not math.isfinite(duration) or duration > 7201:
         raise RuntimeError("Ən çoxu iki saatlıq fayl seçin.")
     for stream in streams:
         if stream.get("width", 0) * stream.get("height", 0) > 26_000_000:
             raise RuntimeError("Görüntünün ölçüsünü 26 meqapikseldən aşağı salın.")
-    return {s.get("codec_type") for s in streams}, duration
+    if Path(path).suffix.lower() in PICTURE and info.get("format_name") not in {
+        "image2", "image2pipe", "png_pipe", "jpeg_pipe", "webp_pipe"
+    }:
+        raise RuntimeError("Portret və ya fon üçün işlək şəkil seçin.")
+    return {s.get("codec_type") for s in streams if not s.get("disposition", {}).get("attached_pic")}, duration
 
 
 def upload(file, directory, stem, kinds, limit):
@@ -74,7 +84,7 @@ def upload(file, directory, stem, kinds, limit):
 
 def wav(source, dest, *, reference=False, cancelled=None):
     run_ff(["ffmpeg", "-nostdin", "-v", "error", "-y", *INPUT, "-i", str(source),
-            "-t", "16" if reference else "7200", "-map", "0:a:0", "-vn",
+            "-t", "16" if reference else "7201", "-map", "0:a:0", "-vn", "-map_metadata", "-1",
             "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(dest)], cancelled)
     with wave.open(str(dest), "rb") as audio:
         duration = audio.getnframes() / audio.getframerate()
@@ -82,10 +92,23 @@ def wav(source, dest, *, reference=False, cancelled=None):
             if not 3 <= duration <= 15.15:
                 raise RuntimeError("Nümunə 3-15 saniyə olmalıdır. 8-10 saniyə tövsiyə edirik.")
             samples = array("h", audio.readframes(audio.getnframes()))
-            if max(map(abs, samples), default=0) < 150:
+            if sys.byteorder != "little":
+                samples.byteswap()
+            # Reject silence with an isolated click. A peak alone is insufficient
+            # for a voice sample. Require just 0.2 s of energy in 20 ms frames.
+            window = audio.getframerate() // 50
+            active = 0
+            for i in range(0, len(samples), window):
+                if sum(v*v for v in samples[i:i + window]) >= window * 100**2:
+                    active += 1
+                    if active == 10:
+                        break
+            if active < 10:
                 raise RuntimeError("Səs yazısı çox zəifdir. Mikrofonu yoxlayın.")
         elif duration < .1:
             raise RuntimeError("Səs faylı çox qısadır.")
+        elif duration > 7200:
+            raise RuntimeError("Ən çoxu iki saatlıq fayl seçin.")
     return round(duration, 2)
 
 

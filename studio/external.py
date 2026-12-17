@@ -121,7 +121,9 @@ def synthesize(*, voice_id: str, text: str, speed: float, output: Path,
                     })
                     if not raw or len(raw) % 2:
                         raise RuntimeError("VoiceStudio natamam səs göndərdi.")
-                    if audio.tell() * 2 + len(raw) + len(gap) > _MAX_AUDIO:
+                    if not any(raw):
+                        raise RuntimeError("VoiceStudio səssiz audio göndərdi. Səs profilini yoxlayın.")
+                    if audio.tell() * 2 + len(raw) + (len(gap) if i else 0) > _MAX_AUDIO:
                         raise RuntimeError("Səs iki saatı keçir. Mətni bir neçə dərsə bölün.")
                     if i:
                         audio.writeframesraw(gap)

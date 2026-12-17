@@ -35,7 +35,8 @@ def _prompt(model, source: Path, transcript: str, model_name: str):
         try:
             tensors = load_file(str(cache), device="cpu")
             tokens, rms = tensors["tokens"], tensors["rms"].item()
-            if tokens.ndim == 2 and tokens.shape[0] == model.config.num_audio_codebook and 0 < rms <= 1:
+            if (tokens.ndim == 2 and tokens.shape[0] == model.config.num_audio_codebook
+                    and tokens.shape[1] > 0 and 0.0001 <= rms <= 1):
                 return VoiceClonePrompt(ref_audio_tokens=tokens, ref_text=transcript, ref_rms=rms)
         except (SafetensorError, KeyError, OSError, RuntimeError, ValueError):
             pass  # Re-encode if a previous cache is incomplete or invalid.
@@ -48,7 +49,7 @@ def _prompt(model, source: Path, transcript: str, model_name: str):
             save_file({"tokens": prompt.ref_audio_tokens.detach().cpu().contiguous(),
                        "rms": torch.tensor(float(prompt.ref_rms))}, str(temp))
             temp.replace(cache)
-    except OSError:
+    except (OSError, SafetensorError):
         pass  # Read-only profiles can still synthesize.
     return prompt
 
@@ -100,8 +101,11 @@ def _synthesize(job):
                       message=f"Səsləndirilir · {i + 1}/{len(chunks)}")
                 audio = model.generate(text=part, language="az", voice_clone_prompt=prompt,
                                        speed=job["speed"], num_step=32)[0]
-                if not audio.size or not np.isfinite(audio).all() or np.abs(audio).max() < 1e-5:
+                if not audio.size or not np.isfinite(audio).all() or np.abs(audio).max() < 1 / 32768:
                     _emit(error=f"{i + 1}-ci hissədə səs alınmadı. Mətni və səs nümunəsini yoxlayın.")
+                    return
+                if wav.tell() + audio.size > 7200 * model.sampling_rate:
+                    _emit(error="Səs iki saatı keçir. Mətni bir neçə dərsə bölün.")
                     return
                 wav.write(np.clip(audio.reshape(-1), -1, 1))
     _emit(fraction=1, message="Səsləndirmə hazırdır")

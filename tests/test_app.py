@@ -95,6 +95,33 @@ class AppTests(IsolatedClient):
         self.assertFalse(work.exists())
         self.assertNotEqual(self.client.get(f"/api/jobs/{key}/file").status_code, 200)
 
+    def test_second_instance_cannot_recover_live_jobs(self):
+        key = "3" * 32
+        folder = self.home / "jobs" / key
+        work = folder / "work"
+        work.mkdir(parents=True)
+        (folder / "meta.json").write_text(json.dumps(
+            {"id": key, "created": 1, "status": "running", "format": "mp4"}))
+        second = create_app(self.home)
+        self.assertTrue(work.is_dir())
+        with self.assertRaisesRegex(RuntimeError, "DERS_HOME"):
+            with TestClient(second, base_url=URL):
+                self.fail("a second renderer was admitted")
+        self.assertTrue(work.is_dir())
+        self.assertEqual(self.state()["jobs"][0]["status"], "running")
+        self.connect()
+        self.assertFalse(work.exists())
+
+    def test_damaged_records_do_not_break_startup_or_other_records(self):
+        for i, bad in enumerate(["[]", "{", "{}", '{"id":"other","created":1}']):
+            folder = self.home / "jobs" / (str(i) * 32)
+            folder.mkdir()
+            (folder / "meta.json").write_text(bad)
+        self.connect()
+        self.assertEqual(self.state()["jobs"], [])
+        self.assertEqual(self.client.get("/api/jobs/" + "0"*32).status_code, 409)
+        self.assertTrue(folder.exists())
+
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
 class RenderTests(IsolatedClient):
@@ -214,6 +241,46 @@ class RenderTests(IsolatedClient):
         self.assertFalse(list((self.home / "jobs").iterdir()))
         self.assertIsNone(self.state()["active"])
 
+    def test_portrait_must_be_an_image_and_voice_must_exceed_one_click(self):
+        data = {"name": "A", "consent": "true", "transcript": "Salam."}
+        r = self.post("profiles", data=data, files={"portrait": ("photo.png", self.clip[1])})
+        self.assertEqual(r.status_code, 400)
+        audio = io.BytesIO()
+        with wave.open(audio, "wb") as out:
+            out.setparams((1, 2, 24000, 0, "NONE", ""))
+            out.writeframes(b"\xff\x7f" + bytes(4 * 24000 * 2))
+        r = self.post("profiles", data=data, files={"reference": ("click.wav", audio.getvalue())})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Mikrofonu", r.json()["detail"])
+        self.assertFalse(self.state()["profiles"])
+
+    def test_cover_art_is_not_a_presenter_video(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / "audio.wav").write_bytes(self.voice[1])
+            (base / "cover.png").write_bytes(self.slide[1])
+            subprocess.run(["ffmpeg", "-v", "error", "-i", "audio.wav", "-i", "cover.png",
+                            "-map", "0:a", "-map", "1:v", "-c:a", "aac", "-c:v", "copy",
+                            "-disposition:v", "attached_pic", "cover.mp4"], check=True, cwd=base, timeout=30)
+            item = ("cover.mp4", (base / "cover.mp4").read_bytes())
+        r = self.post("profiles", data={"name": "A", "consent": "true"}, files={"video": item})
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(self.state()["profiles"])
+
+    def test_missing_profile_asset_or_original_audio_fails_before_render(self):
+        key = self.add_profile()
+        with patch("studio.video.face_installed", return_value=True):
+            r = self.start("mp4", profile=key, engine="original", swap="true")
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("orijinal səs", r.json()["detail"])
+        (self.home / "profiles" / key / "clip.mp4").unlink()
+        with patch("studio.voice.voice_installed", return_value=True), patch("studio.voice.synthesize") as tts:
+            r = self.start("mp4", engine="localdoc", profile=key, text="Salam.")
+            self.assertEqual(r.status_code, 404)
+            tts.assert_not_called()
+        self.assertFalse(self.state()["jobs"])
+        self.assertIsNone(self.state()["active"])
+
     def test_upload_audio_formats_and_filenames(self):
         for fmt in ("wav", "mp3"):
             with self.subTest(fmt=fmt):
@@ -230,6 +297,51 @@ class RenderTests(IsolatedClient):
                 else:
                     self.assertTrue(output.content.startswith((b"ID3", b"\xff")))
                 self.assertFalse(list(self.home.rglob("rogue.wav")))
+
+    def test_saved_audio_reuse_skips_tts_and_protects_source_during_render(self):
+        from studio import video
+        profile = self.add_profile()
+        source = self.start("wav", {"recording": self.short}, profile=profile).json()["id"]
+        self.assertEqual(self.wait(source)["profile_id"], profile)
+        original = self.client.get(f"/api/jobs/{source}/file").content
+        processing, resume = threading.Event(), threading.Event()
+        render = video.render
+
+        def pause(**kwargs):
+            processing.set()
+            resume.wait(5)
+            render(**kwargs)
+
+        with patch("studio.video.render", side_effect=pause), patch("studio.voice.synthesize") as tts:
+            r = self.start("mp4", profile=profile, saved_audio=source)
+            self.assertTrue(r.is_success, r.text)
+            result = r.json()["id"]
+            try:
+                self.assertTrue(processing.wait(5))
+                self.assertEqual(self.delete("jobs/" + source).status_code, 409)
+            finally:
+                resume.set()
+            self.assertAlmostEqual(self.wait(result)["duration"], 1.25, delta=.1)
+            tts.assert_not_called()
+        self.assertEqual(original, self.client.get(f"/api/jobs/{source}/file").content)
+        self.assertEqual(self.start("mp4", profile=profile, saved_audio=result).status_code, 400)
+        self.assertEqual(self.start("mp4", {"recording": self.voice}, saved_audio=source).status_code, 400)
+        self.assertTrue(self.delete("jobs/" + source).is_success)
+        self.assertEqual(self.start("mp4", profile=profile, saved_audio=source).status_code, 404)
+        self.assertEqual(self.client.get(f"/api/jobs/{result}/file").status_code, 200)
+
+    def test_truncated_result_is_unavailable_until_restored(self):
+        key = self.start("wav", {"recording": self.short}).json()["id"]
+        self.wait(key)
+        path = self.home / "jobs" / key / "output.wav"
+        original = path.read_bytes()
+        path.write_bytes(original[:12])
+        self.assertEqual(self.state()["jobs"][0]["status"], "error")
+        self.assertEqual(self.client.get(f"/api/jobs/{key}/file").status_code, 404)
+        self.assertEqual(self.start("mp4", {"clip": self.clip}, saved_audio=key).status_code, 404)
+        path.write_bytes(original)
+        self.assertEqual(self.state()["jobs"][0]["status"], "done")
+        self.assertEqual(self.client.get(f"/api/jobs/{key}/file").content, original)
 
     def test_busy_job_cancel_and_retry(self):
         started = threading.Event()

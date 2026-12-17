@@ -44,6 +44,29 @@ def no_network(event, args):
         raise PermissionError("Local video processing only")
 
 
+def check_cuda(ort):
+    # Merely listing a provider does not prove the driver or cuDNN can load.
+    # Run a tiny 2x2 convolution and explicitly reject CPU fallback.
+    if "CUDAExecutionProvider" not in ort.get_available_providers():
+        raise RuntimeError("CUDAExecutionProvider unavailable")
+    ort.preload_dlls(directory="")
+    import numpy as np
+    from onnx import TensorProto, helper
+    x = helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 1, 2, 2])
+    y = helper.make_tensor_value_info("y", TensorProto.FLOAT, [1, 1, 1, 1])
+    weights = helper.make_tensor("w", TensorProto.FLOAT, [1, 1, 2, 2], [1.0] * 4)
+    conv = helper.make_node("Conv", ["x", "w"], ["y"], kernel_shape=[2, 2])
+    graph = helper.make_graph([conv], "cuda_check", [x], [y], [weights])
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=8)
+    options = ort.SessionOptions()
+    options.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
+    session = ort.InferenceSession(model.SerializeToString(), sess_options=options,
+                                   providers=["CUDAExecutionProvider"])
+    value = session.run(None, {"x": np.ones((1, 1, 2, 2), dtype=np.float32)})[0]
+    if session.get_providers()[0] != "CUDAExecutionProvider" or value.item() != 4:
+        raise RuntimeError("CUDA inference failed")
+
+
 if __name__ == "__main__":
     deny_new_sockets()
     sys.addaudithook(no_network)
@@ -51,6 +74,15 @@ if __name__ == "__main__":
     sys.path.insert(0, str(root))
     import onnxruntime
     onnxruntime.disable_telemetry_events()
+    if "--check-cuda" in sys.argv or "cuda" in sys.argv[1:]:
+        try:
+            check_cuda(onnxruntime)
+        except Exception as exc:
+            print("DERS_CUDA_FAILED", type(exc).__name__, file=sys.stderr)
+            sys.exit(1)
+        if "--check-cuda" in sys.argv:
+            print("FaceFusion CUDA OK")
+            sys.exit(0)
     from facefusion import choices
 
     # Disable the upstream CLI's provider pings and automatic downloads.

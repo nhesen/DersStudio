@@ -36,6 +36,7 @@ header{margin-bottom:28px}
 .link{color:var(--green);font-size:12px;padding:5px 1px}
 .link:hover{text-decoration:underline}
 .link i svg{width:15px;height:15px}
+.link[data-clear]{display:flex;margin:-9px 0 10px auto;white-space:normal}
 .primary{background:#10634f;color:#fff;border-color:transparent}
 .primary:hover{background:#084a3c}
 .wide{width:100%;min-height:47px;font-size:14px}
@@ -86,19 +87,22 @@ video{background:#101b19}
 audio{height:44px}
 #motion h2{margin-bottom:14px}
 #profileclip,#portraitHint{font-size:13px;color:var(--green)}
+#savedAudio{margin-top:16px;padding:11px 13px;border-radius:9px;background:var(--light);color:var(--green);overflow-wrap:anywhere}
+.job [data-reuse]{white-space:normal}
 dialog{width:min(520px,95vw);max-height:92dvh;color:var(--ink)}
 dialog::backdrop{background:#0a2e264f;backdrop-filter:blur(4px)}
-dialog .row{margin-bottom:8px}
+dialog .row{margin-bottom:8px;flex-wrap:wrap}
 dialog .row .caption{margin:0}
 dialog #pname,#readthis,dialog audio{margin-bottom:16px}
 dialog video{max-height:210px}
+#filmHint{margin-top:-7px;font-size:12px}
 dialog textarea{resize:vertical}
 details{font-size:13px;margin:14px 0}
 summary{color:var(--green);font-weight:600}
 #problem:not(:empty){margin:12px 0}
 .bad,.danger,.tag.bad{color:var(--red)}
 .tag.bad{background:#fff1e9}
-#toast{position:fixed;z-index:5;bottom:24px;left:50%;transform:translateX(-50%);background:#173a33;color:white;box-shadow:0 5px 25px #18332f26;padding:13px 20px;border-radius:12px;font-size:14px;width:max-content;max-width:90vw;overflow-wrap:anywhere}
+#toast{pointer-events:none;position:fixed;z-index:5;bottom:24px;left:50%;transform:translateX(-50%);background:#173a33;color:white;box-shadow:0 5px 25px #18332f26;padding:13px 20px;border-radius:12px;font-size:14px;width:max-content;max-width:90vw;overflow-wrap:anywhere}
 .grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
 .empty{text-align:center;padding:60px 20px}
 .empty i svg{width:32px;height:32px;color:var(--green)}
@@ -133,4 +137,6 @@ progress{width:100%;height:9px;accent-color:var(--green)}
  #script{height:240px;min-height:160px}
  .stack{gap:13px}#lesson{font-size:20px}
  .row{gap:6px}.btn{padding:9px 12px}
+ .tools{flex-wrap:wrap}
+ dialog input[type=file]{min-width:0}
 }

@@ -19,7 +19,7 @@ Linux və macOS üçün
 .venv/bin/python -m unittest discover -v
 ```
 
-Testlər səs və video yaradır, profili saxlayır, proqramı yenidən açır, işin ləğvini və faylların silinməsini yoxlayır. Həqiqi FFmpeg istifadə olunur. Neyron modelləri və VoiceStudio cavabları bu testlərdə təqlid edilir. Yarımçıq model faylının mövcud nüsxəyə zərər verməməsi də yoxlanılır.
+Testlər real FFmpeg ilə səs və video yaradır. Profilin saxlanması, eyni qovluqda ikinci nüsxənin başladılması, zədələnmiş qeydlər, işin ləğvi, əvvəlki səsləndirmədən MP4 hazırlanması və faylların silinməsi yoxlanılır. Geniş ekranlı videonun nisbəti və son kadr ayrıca yoxlanılır. Neyron modelləri və VoiceStudio cavabları bu testlərdə təqlid edilir. Quraşdırma testləri yarımçıq yükləmələri və CUDA yoxlaması uğursuz olduqda əvvəlki üz emalı seçiminin saxlanmasını əhatə edir. Bu testlər üçün GPU lazım deyil.
 
 ## Brauzer sınağı
 
@@ -31,7 +31,7 @@ python -m playwright install chromium
 python tests/browser_smoke.py
 ```
 
-Skript müvəqqəti qovluq və ayrıca yerli port açır. Profil yaranmasını, səhifəni yenilədikdən sonra saxlanmış videonun istifadəsini, MP4 və WAV endirməsini, dörd bölməni 375 piksel enində yoxlayır. Başqa Chromium nüsxəsi üçün `DERS_CHROMIUM` dəyişənini onun tam yoluna təyin edin.
+Skript müvəqqəti qovluq və ayrıca yerli port açır. Sintetik kamera və mikrofonla qeyd, profilin dəyişdirilməsi, TXT idxalı, MP4, MP3 və WAV endirməsi, hazır səsin yenidən istifadəsi və dörd bölmənin 375 piksel enində görünüşü yoxlanılır. Başqa Chromium nüsxəsi üçün `DERS_CHROMIUM` dəyişənini onun tam yoluna təyin edin.
 
 ## Həqiqi modellərlə sınaq
 

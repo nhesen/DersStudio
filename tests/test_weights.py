@@ -61,3 +61,40 @@ class WeightTests(TestCase):
         get.return_value = response
         weights.obtain(self.dest, self.entry)
         self.assertEqual(self.dest.read_bytes(), b"abcdef")
+
+    @patch.object(weights, "urlopen")
+    def test_completed_partial_recovered_offline(self, get):
+        self.part.write_bytes(b"abcdef")
+        weights.obtain(self.dest, self.entry)
+        get.assert_not_called()
+        self.assertEqual(self.dest.read_bytes(), b"abcdef")
+        self.assertFalse(self.part.exists())
+
+    @patch.object(weights.shutil, "disk_usage")
+    @patch.object(weights, "urlopen")
+    def test_resume_requires_only_remaining_space(self, get, usage):
+        usage.return_value.free = 100_000_003
+        self.part.write_bytes(b"abc")
+        response = BytesIO(b"def")
+        response.status, response.headers = 206, {"Content-Range": "bytes 3-5/6"}
+        get.return_value = response
+        weights.obtain(self.dest, self.entry)
+        self.assertEqual(self.dest.read_bytes(), b"abcdef")
+
+    @patch.object(weights, "urlopen")
+    def test_interrupted_read_tries_second_source(self, get):
+        from http.client import IncompleteRead
+        response = BytesIO(b"abcdef")
+        response.status = 200
+        get.side_effect = [IncompleteRead(b""), response]
+        weights.obtain(self.dest, self.entry)
+        self.assertEqual(self.dest.read_bytes(), b"abcdef")
+
+    @patch.object(weights, "obtain")
+    def test_failed_repair_invalidates_voice_marker(self, obtain):
+        mark = self.dest.parent / ".complete"
+        mark.write_text("LocalDoc")
+        obtain.side_effect = RuntimeError("offline")
+        with self.assertRaisesRegex(RuntimeError, "offline"):
+            weights.prepare("voice", self.dest.parent)
+        self.assertFalse(mark.exists())

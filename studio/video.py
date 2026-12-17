@@ -14,6 +14,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from scripts.weights import files_present
+
 Progress = Callable[[float, str], None]
 Cancelled = Callable[[], bool]
 _ROOT = Path(__file__).resolve().parent.parent
@@ -37,17 +39,27 @@ def ffmpeg_ready() -> bool:
     return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
 
+def face_cuda() -> bool:
+    # An external Python is independent of the bundled installation.
+    custom = os.environ.get("DERS_FACE_PYTHON")
+    return (_ROOT / ".tools" / ".face-cuda").is_file() and (
+        not custom or Path(custom).expanduser().absolute().parent.parent == _ROOT / ".face-cuda-venv"
+    )
+
+
 def _face_paths() -> tuple[Path, Path]:
     root = Path(os.environ.get("DERS_FACE_DIR") or _ROOT / ".tools" / "facefusion")
     exe = "Scripts/python.exe" if os.name == "nt" else "bin/python"
-    python = Path(os.environ.get("DERS_FACE_PYTHON") or _ROOT / ".face-venv" / exe)
+    env = ".face-cuda-venv" if face_cuda() else ".face-venv"
+    python = Path(os.environ.get("DERS_FACE_PYTHON") or _ROOT / env / exe)
     # Resolving a symlink to python would bypass its virtual environment.
     return root.expanduser().absolute(), python.expanduser().absolute()
 
 
 def face_installed() -> bool:
     root, python = _face_paths()
-    return bool((root / "facefusion.py").is_file() and python.is_file() and shutil.which("curl"))
+    return bool((root / "facefusion.py").is_file() and python.is_file() and shutil.which("curl")
+                and files_present("face", root / ".assets" / "models"))
 
 
 def _stop(process: subprocess.Popen) -> None:
@@ -113,6 +125,9 @@ def _run(
         finally:
             _stop(process)
     if process.returncode:
+        if b"DERS_CUDA_FAILED" in tail:
+            raise RuntimeError("FaceFusion CUDA işə düşmədi. NVIDIA sürücüsünü yoxlayın "
+                               "və ya CPU üçün --face ilə yenidən qurun.")
         if b"no source face" in tail.lower():
             raise RuntimeError("Şəkildə üz tapılmadı. Aydın, öndən çəkilmiş portret seçin.")
         if b"no space left" in tail.lower():
@@ -125,11 +140,14 @@ def _probe(path: Path, folder: Path, cancelled: Cancelled) -> dict:
     message = "Media faylı oxunmadı. Formatı və faylın tam yükləndiyini yoxlayın."
     out = _run([
         "ffprobe", "-v", "quiet", *_INPUT, "-show_entries",
-        "format=duration:stream=codec_type,duration,width,height:stream_side_data=rotation",
+        "format=duration:stream=codec_type,duration,width,height,sample_aspect_ratio:"
+        "stream_disposition=attached_pic:stream_side_data=rotation",
         "-of", "json", str(path),
     ], folder=folder, cancelled=cancelled, message=message, timeout=30)
     try:
-        return json.loads(out)
+        info = json.loads(out)
+        info["streams"] = [s for s in info.get("streams", []) if not s.get("disposition", {}).get("attached_pic")]
+        return info
     except ValueError as exc:
         raise RuntimeError(message) from exc
 
@@ -156,7 +174,7 @@ def _video_info(path: Path, folder: Path, cancelled: Cancelled) -> tuple[Path, d
         with tempfile.NamedTemporaryFile(dir=folder, suffix=".mkv", delete=False) as tmp:
             indexed = Path(tmp.name)
         _run([
-            *_FFMPEG, *_INPUT, "-i", str(path), "-t", str(_MAX_SECONDS), "-map", "0:v:0",
+            *_FFMPEG, *_INPUT, "-i", str(path), "-t", str(_MAX_SECONDS), "-map", "0:V:0",
             "-an", "-map_metadata", "-1", "-c:v", "copy", str(indexed),
         ], folder=folder, cancelled=cancelled, message="WebM videosu hazırlana bilmədi.")
         path = indexed
@@ -170,6 +188,13 @@ def _size(info: dict, max_width: int = 1920, max_height: int = 1080) -> tuple[in
     w, h = stream.get("width", 0), stream.get("height", 0)
     if min(w, h) < 2 or max(w, h) > 8192 or w * h > 34_000_000:
         raise RuntimeError("Görüntü ölçüsü dəstəklənmir. Daha kiçik video və ya şəkil seçin.")
+    # FFmpeg rotates before scaling. Convert anamorphic source pixels to
+    # square display pixels before applying that rotation or fitting an inset.
+    sar = re.fullmatch(r"(\d+):(\d+)", stream.get("sample_aspect_ratio") or "")
+    if sar:
+        num, den = map(int, sar.groups())
+        if num and den:
+            w = w * num / den
     if any(int(d.get("rotation", 0)) % 180 == 90 for d in stream.get("side_data_list", [])):
         w, h = h, w
     if (max_width, max_height) == (1920, 1080) and h > w:
@@ -229,7 +254,7 @@ def _process_face(
         size = _size(_probe(portrait, folder, cancelled))
         _run([
             *_FFMPEG, *_INPUT, "-i", str(portrait), "-frames:v", "1",
-            "-vf", f"scale={size[0]}:{size[1]}", "-threads:v", "1", str(image),
+            "-vf", f"scale={size[0]}:{size[1]},setsar=1", "-threads:v", "1", str(image),
         ], folder=folder, cancelled=cancelled, message=failure, timeout=90)
         sources.append(str(image))
         processors.append("face_swapper")
@@ -239,7 +264,9 @@ def _process_face(
 
     source_length = _duration(info, "video")
     length = duration if lip_sync else min(duration, source_length)
-    frames = max(1, round(length * _FPS))
+    # Cover every frame touched by the audio. Python round() rounds an even
+    # half-frame down, but the final FFmpeg -t cut rounds ties up.
+    frames = max(1, math.ceil(length * _FPS))
     count = math.ceil(length / _CHUNK_SECONDS)
     segments = []
     for idx in range(count):
@@ -251,7 +278,7 @@ def _process_face(
         processed = folder / f"segment-{idx}.mp4"
         _run([
             *_FFMPEG, "-ss", str(start % source_length), *_loop(video),
-            "-t", str(seconds), "-map", "0:v:0", "-an", "-vf", _scale(*_size(info)),
+            "-t", str(seconds), "-map", "0:V:0", "-an", "-vf", _scale(*_size(info)),
             *_CODEC, "-crf", "16", "-map_metadata", "-1", str(target),
         ], folder=folder, cancelled=cancelled, message=failure,
             update=_progress(progress, lo, mid, "Görüntü hazırlanır", seconds))
@@ -273,9 +300,12 @@ def _process_face(
             "--output-video-encoder", "libx264", "--output-video-quality", "90",
             "--output-audio-volume", "0", "--log-level", "info",
         ]
+        if face_cuda():
+            command += ["--execution-providers", "cuda"]
         fail_face = ("FaceFusion emalı alınmadı. Videoda bir üzün aydın göründüyünü, "
                      "quraşdırmanı və model fayllarını yoxlayın. Lazım gəlsə --face ilə təkrar qurun.")
-        title = f"FaceFusion videonu emal edir ({idx+1}/{count})"
+        device = " · CUDA" if face_cuda() else ""
+        title = f"FaceFusion{device} videonu emal edir ({idx+1}/{count})"
         _run(command, cwd=root, folder=folder, cancelled=cancelled, message=fail_face,
              timeout=12 * 3600, update=_progress(progress, mid, hi, title, seconds))
         if not processed.is_file() or abs(_duration(_probe(processed, folder, cancelled), "video") - seconds) > 0.06:
@@ -322,7 +352,10 @@ def render(
             video = _process_face(video, audio, portrait.resolve() if portrait else None, lip_sync,
                                   folder, info, duration, progress, cancelled)
 
-        command = [*_FFMPEG, *_loop(video), *_INPUT, "-i", str(audio)]
+        # A lip-synced track already covers the narration. Looping it could
+        # show the opening mouth pose again if a processor drops a frame.
+        presenter = [*_INPUT, "-i", str(video)] if lip_sync else _loop(video)
+        command = [*_FFMPEG, *presenter, *_INPUT, "-i", str(audio)]
         if background:
             background = background.resolve()
             still = background.suffix.lower() in {".jpg", ".jpeg", ".webp", ".png", ".bmp"}
@@ -335,12 +368,12 @@ def render(
             inset = _size(info, int(w * 0.30), int(h * 0.30))
             gap = max(2, round(min(w, h) * 0.025))
             filters = (
-                f"[2:v:0]{_scale(w, h)}[bg];[0:v:0]{_scale(*inset)}[teacher];"
+                f"[2:V:0]{_scale(w, h)}[bg];[0:V:0]{_scale(*inset)}[teacher];"
                 f"[bg][teacher]overlay=W-w-{gap}:H-h-{gap}:shortest=1[final]"
             )
             command += ["-filter_complex", filters, "-map", "[final]"]
         else:
-            command += ["-map", "0:v:0", "-vf", _scale(*_size(info))]
+            command += ["-map", "0:V:0", "-vf", _scale(*_size(info))]
         partial = folder / "result.mp4"
         command += [
             "-map", "1:a:0", "-t", str(duration), "-map_metadata", "-1", "-map_chapters", "-1",

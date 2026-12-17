@@ -118,6 +118,25 @@ class VoiceStudioTest(unittest.TestCase):
                 self.render()
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
 
+    def test_silent_audio_and_exact_duration_limit(self):
+        data = _PCM
+
+        def api(request):
+            if request.method == "GET":
+                return httpx.Response(200, json={"voices": [_VOICE]})
+            return httpx.Response(200, content=data, headers={"content-type": "audio/pcm"})
+
+        self.attach(api)
+        with patch.object(external, "_MAX_AUDIO", len(_PCM)):
+            self.render()
+            previous = self.output.read_bytes()
+            with self.assertRaisesRegex(RuntimeError, "iki saat"):
+                self.render(text="Salam.\nSağ olun.")
+        data = bytes(len(_PCM))
+        with self.assertRaisesRegex(RuntimeError, "səssiz"):
+            self.render()
+        self.assertEqual(self.output.read_bytes(), previous)
+
     def test_cancel_while_waiting_for_audio(self):
         async def api(request):
             if request.method == "GET":
