@@ -8,7 +8,10 @@ from datetime import datetime, timezone
 import http.client
 import json
 import logging
+import os
+from pathlib import Path
 import re
+from tempfile import NamedTemporaryFile
 import time
 import uuid
 
@@ -18,12 +21,15 @@ HOST = "kkb-production.jupyter-proxy.kaggle.net"
 _ENDPOINT = re.compile(r"https://" + re.escape(HOST) +
                        r"(/k/[a-zA-Z0-9_-]{1,128}/[A-Za-z0-9_-][A-Za-z0-9_.-]{15,8191}/proxy)/?")
 _RESULT = re.compile(r"DersStudio_[0-9a-f]{32}\.(mp4|wav)")
+_MAX_BYTES = 2 * 1024**3
+_BAD_SIZE = "Nəticənin adı və ya ölçüsü düzgün deyil."
+_INCOMPLETE = "Endirilmiş faylın ölçüsü düzgün deyil. Kaggle-da Output bölməsini yoxlayın."
 # Websocket debug output can otherwise include both the URL and notebook source.
 _QUIET = logging.Logger("dersstudio.private", level=logging.CRITICAL + 1)
 _QUIET.propagate = False
 _QUIET.addHandler(logging.NullHandler())
-_LOST = ("Canlı bağlantı kəsildi. Kaggle-da sessiyanı və Output bölməsini yoxlayın. "
-         "İş davam edə bilər. Yenidən qoşulmaq üçün cari VSCode Compatible URL-i istifadə edin.")
+_LOST = ("Canlı bağlantı kəsildi. Eyni Kaggle sessiyasının cari VSCode Compatible URL-i ilə "
+         "yenidən qoşulub Nəticələr → Nəticəni yoxla seçin. İş təkrar göndərilmədi.")
 _GPU = """
 import subprocess, shutil
 _gpus = []
@@ -99,6 +105,31 @@ class Session:
             raise
         return self.gpu
 
+    def detach(self):
+        """Remember only our own kernel and server ID in RAM, never a URL or token."""
+        hint = (self._base.split("/")[2], self._kernel, self.gpu) if self._kernel and self._base else None
+        self._base, self._kernel, self.gpu = "", None, ""
+        return hint
+
+    def reattach(self, hint):
+        """A refreshed proxy URL may still have the exact kernel with a warm model cache."""
+        if not hint or self._kernel:
+            return False
+        server, kernel, gpu = hint
+        if (server != self._base.split("/")[2] or not gpu
+                or not re.fullmatch(r"/api/kernels/[a-zA-Z0-9_-]{1,128}", kernel)):
+            return False
+        with self._http("GET", kernel) as response:
+            if response.status == 404:
+                return False
+            if response.status != 200:
+                raise ConnectionLost(_LOST)
+            info = json.loads(response.read(65536))
+        if info.get("id") != kernel.rsplit("/", 1)[1] or info.get("execution_state") not in {"busy", "idle"}:
+            return False
+        self._kernel, self.gpu = kernel, gpu
+        return True
+
     def close(self):
         # Never stop another editor's kernel or the user's entire Kaggle session.
         if self._kernel:
@@ -118,7 +149,7 @@ class Session:
             state = json.loads(response.read(65536)).get("execution_state")
         if state == "busy":
             raise SessionError("Əvvəlki emal davam edir. Bitməsini gözləyin.")
-        if state in ("dead", "restarting"):
+        if state != "idle":
             raise ConnectionLost(_LOST)
 
     def execute(self, code, on_line, stopped, timeout=7200):
@@ -178,29 +209,91 @@ class Session:
         except Exception:
             raise ConnectionLost(_LOST) from None
 
-    def download(self, name, target, size, stopped):
-        if not _RESULT.fullmatch(name) or not 12 < size <= 2 * 1024**3:
-            raise SessionError("Nəticənin adı və ya ölçüsü düzgün deyil.")
+    @contextmanager
+    def _result(self, name, stopped):
+        """Look up only the expected lesson. No code execution or directory scans."""
+        if not isinstance(name, str) or not _RESULT.fullmatch(name):
+            raise SessionError(_BAD_SIZE)
         # Jupyter's contents root can be /kaggle/working, /kaggle, or /.
         for root in ("", "working/", "kaggle/working/"):
+            if stopped():
+                raise TrackingStopped()
             with self._http("GET", "/files/" + root + name) as response:
                 if response.status == 404:
                     continue
                 if response.status != 200:
                     raise ConnectionLost(_LOST)
-                count = 0
-                with target.open("xb") as out:
+                raw = (response.getheader("Content-Length") if hasattr(response, "getheader")
+                       else getattr(response, "headers", {}).get("Content-Length"))
+                size = None
+                if raw is not None:
+                    if not isinstance(raw, str) or not re.fullmatch(r"[0-9]{1,10}", raw):
+                        raise SessionError(_BAD_SIZE)
+                    size = int(raw)
+                    if not 12 < size <= _MAX_BYTES:
+                        raise SessionError(_BAD_SIZE)
+                yield response, size
+                return
+        yield None, None
+
+    def result_size(self, name) -> int | None:
+        """None means the result is absent or the server did not advertise its size."""
+        with self._result(name, lambda: False) as (_, size):
+            return size
+
+    def recover_file(self, name, target, stopped) -> bool:
+        """Read an existing result, including chunked responses. False means missing."""
+        return self._download(name, target, None, stopped)
+
+    def download(self, name, target, size, stopped):
+        if type(size) is not int or not 12 < size <= _MAX_BYTES:
+            raise SessionError(_BAD_SIZE)
+        if not self._download(name, target, size, stopped):
+            raise SessionError("Hazır fayl endirilmədi. Kaggle-da Output bölməsini yoxlayın.")
+
+    def _download(self, name, target, expected, stopped):
+        with self._result(name, stopped) as (response, size):
+            if response is None:
+                return False
+            if expected is not None and size is not None and size != expected:
+                raise SessionError(_INCOMPLETE)
+            expected = expected or size
+            if target.exists() or target.is_symlink():
+                raise SessionError("Nəticə faylı artıq mövcuddur.")
+            part = None
+            try:
+                with NamedTemporaryFile(dir=target.parent, suffix=".part", delete=False) as out:
+                    part = Path(out.name)
+                    count = 0
+                    limit = expected or _MAX_BYTES
                     while True:
                         if stopped():
                             raise TrackingStopped()
-                        chunk = response.read(1024 * 512)
+                        try:
+                            chunk = response.read(min(512 * 1024, limit - count + 1))
+                        except (http.client.HTTPException, OSError):
+                            raise ConnectionLost(_LOST) from None
                         if not chunk:
                             break
                         count += len(chunk)
-                        if count > size:
-                            break
+                        if count > limit:
+                            raise SessionError(_INCOMPLETE)
                         out.write(chunk)
-                if count != size:
-                    raise SessionError("Endirilmiş faylın ölçüsü düzgün deyil. Kaggle-da Output bölməsini yoxlayın.")
-                return
-        raise SessionError("Hazır fayl endirilmədi. Kaggle-da Output bölməsini yoxlayın.")
+                if count <= 12 or (expected is not None and count != expected):
+                    raise SessionError(_INCOMPLETE)
+                if stopped():
+                    raise TrackingStopped()
+                # Publish only the complete file. Neither operation replaces a
+                # target another process may have created during the download.
+                if os.name == "nt":
+                    part.rename(target)
+                else:
+                    os.link(part, target)
+                return True
+            except FileExistsError:
+                raise SessionError("Nəticə faylı artıq mövcuddur.") from None
+            except OSError:
+                raise SessionError("Nəticə saxlanılmadı. Kompüterdə boş yer və yazma icazəsini yoxlayın.") from None
+            finally:
+                if part is not None:
+                    part.unlink(missing_ok=True)

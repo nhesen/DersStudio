@@ -79,6 +79,12 @@ def resume(store, key):
             raise HTTPException(409, "Başqa dərs izlənilir.")
         directory = safe(store.jobs, key)
         job = read(directory)
+        if job.get("engine") == "kaggle_live":
+            check(job["status"] in {"error", "stopped"} and job["format"] in {"wav", "mp4"},
+                  "Bu iş üçün hazır nəticə axtarmaq olmur.")
+            check(store.live is not None, "Əvvəlcə eyni Kaggle sessiyasına qoşulun.")
+            check(video.ffmpeg_ready(), "Nəticəni yoxlamaq üçün FFmpeg tələb olunur.")
+            return _launch(store, directory, job, None, None)
         check(job.get("engine") == "kaggle" and job["status"] in {"error", "stopped"}
               and isinstance(job.get("remote"), str) and REF.fullmatch(job["remote"]), "Bu tapşırığı bərpa etmək olmur.")
         return _launch(store, directory, job, None, None)
@@ -153,7 +159,10 @@ def _run(store, folder, job, dataset, request):
         work.mkdir(mode=0o700, exist_ok=True)
         output = work / ("output." + job["format"])
         if job["engine"] == "kaggle_live":
-            live.render(store, job, request, output, update)
+            if request is None:
+                live.recover(store, job, output, update)
+            else:
+                live.render(store, job, request, output, update)
         else:
             _batch(store, job, dataset, request, output, update)
         if store.stop.is_set():
@@ -175,7 +184,7 @@ def _run(store, folder, job, dataset, request):
         with store.lock:
             if store.stop.is_set() and job["status"] != "done":
                 if job["engine"] == "kaggle_live":
-                    message = "İzləmə dayandı. Emal davam edə bilər. Kaggle-da Output bölməsinə baxın."
+                    message = "İzləmə dayandı. Emal davam edə bilər. Hazır faylı tapmaq üçün “Nəticəni yoxla” seçin."
                 else:
                     message = PAUSED if job.get("remote") else "İzləmə dayandı. Kaggle-da Code bölməsini yoxlayın."
                 job.update(status="stopped", message=message)

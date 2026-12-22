@@ -11,6 +11,7 @@ def exercise_live(page, state):
     secret = "https://example.invalid/?token=private-live-fixture"
     connections = []
     submissions = []
+    recoveries = []
     key = "c" * 32
     job = dict(id=key, name="Canlı dərs", status="running", engine="kaggle_live",
                created=2, progress=0, format="mp4", message="Səs hazırlanır")
@@ -38,11 +39,18 @@ def exercise_live(page, state):
         job.update(status="stopped", message="İzləmə dayandı.")
         route.fulfill(json={"ok": True})
 
+    def recover(route):
+        recoveries.append(route.request.method)
+        assert not route.request.post_data_buffer
+        job.update(status="done", progress=100, message="Hazırdır", size=18883, duration=1.5)
+        route.fulfill(json={"id": key})
+
     page.route("**/api/kaggle/live/connect", connect)
     page.route("**/api/kaggle/live/disconnect", disconnect)
     page.route("**/api/kaggle/live/jobs", run)
     page.route("**/api/jobs/" + key, lambda route: route.fulfill(json=job))
     page.route("**/api/jobs/" + key + "/cancel", cancel)
+    page.route("**/api/kaggle/jobs/" + key + "/resume", recover)
     page.locator('nav [href="#studio"]').click()
     page.locator("#permission").check()
     page.locator("#liveMode").check()
@@ -95,6 +103,8 @@ def exercise_live(page, state):
     assert body.count(b'Content-Disposition: form-data;') == 6
     assert secret.encode() not in body and b"teacher/private-profile" not in body
     expect(page.locator("#progresscard")).to_contain_text("İzləməni dayandır")
+    expect(page.locator("#progresscard")).to_contain_text("yalnız izləməni dayandırır")
+    expect(page.locator("#progresscard [data-resume]")).to_have_count(0)
     expect(page.locator("#progresscard progress:indeterminate")).to_have_count(1)
     expect(page.locator("#progresscard")).not_to_contain_text("0%")
     job.update(message="LocalDoc model faylları • 3/8 • 47%")
@@ -103,7 +113,8 @@ def exercise_live(page, state):
     expect(page.locator("#liveDisconnect")).to_be_disabled()
     submit(page, "/api/jobs/" + key + "/cancel", "#progresscard [data-stop]")
     expect(page.locator("#progresscard")).to_contain_text("İzləmə dayandı.", timeout=7000)
-    expect(page.locator("#progresscard [data-resume], #progresscard a")).to_have_count(0)
+    expect(page.locator("#progresscard [data-resume]")).to_have_text("Nəticəni yoxla")
+    expect(page.locator("#progresscard a")).to_have_count(0)
     expect(page.locator("#permission")).not_to_be_checked()
     submit(page, "/api/kaggle/live/disconnect", "#liveDisconnect")
     expect(field).to_be_visible()
@@ -111,6 +122,33 @@ def exercise_live(page, state):
     page.locator('[name=kaggleMode][value=batch]').check()
     expect(page.locator("#cloudDataset")).to_have_value("teacher/private-profile")
     expect(page.locator("#exportNotebook")).to_be_visible()
+
+    # A disconnected live job in Results can be checked without resending the text.
+    job.update(status="error", message="Canlı bağlantı kəsildi.")
+    page.locator("nav [href='#setup']").click()
+    page.locator("#refresh").click()
+    expect(page.locator("#toast")).to_contain_text("Yoxlama bitdi.")
+    page.locator("nav [href='#results']").click()
+    page.locator("#filter").fill("")
+    card = page.locator("#job-" + key)
+    expect(card).to_contain_text("Canlı bağlantı kəsildi.")
+    expect(card).to_contain_text("eyni Kaggle sessiyasında")
+    card.locator("[data-resume]").click()
+    expect(page.locator("#liveMode")).to_be_checked()
+    expect(field).to_be_focused()
+    expect(field).to_be_in_viewport()
+    expect(page.locator("#toast")).to_contain_text("Eyni Kaggle sessiyasının")
+    assert recoveries == [] and len(submissions) == 1
+    field.fill(secret)
+    submit(page, "/api/kaggle/live/connect", "#liveConnect")
+    expect(page.locator("#progresscard [data-resume]")).to_be_focused()
+    assert recoveries == []
+    submit(page, "/api/kaggle/jobs/" + key + "/resume", "#progresscard [data-resume]")
+    expect(page.locator("#progresscard a[download]")).to_have_attribute("href", f"/api/jobs/{key}/file?download=true")
+    expect(page.locator("#progresscard [data-resume]")).to_have_count(0)
+    assert recoveries == ["POST"] and len(submissions) == 1
+    submit(page, "/api/kaggle/live/disconnect", "#liveDisconnect")
+    page.locator('[name=kaggleMode][value=batch]').check()
 
 
 def exercise(page, url):

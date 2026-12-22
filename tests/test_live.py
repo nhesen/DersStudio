@@ -235,3 +235,130 @@ class LiveTests(IsolatedClient):
         self.session.execute.assert_called_once()
         self.session.download.assert_not_called()
         self.session.close.assert_not_called()
+
+    def wait_for_result(self, key):
+        for _ in range(150):
+            if self.state()["active"] is None:
+                return self.client.get("/api/jobs/" + key).json()
+            time.sleep(.035)
+        self.fail("Recovery did not finish")
+
+    def provide_existing(self, payload):
+        def transfer(name, target, stopped):
+            self.assertFalse(stopped())
+            self.assertRegex(name, r"^DersStudio_[0-9a-f]{32}\.(mp4|wav)$")
+            target.write_bytes(payload)
+            return True
+        self.session.recover_file.side_effect = transfer
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "Requires FFmpeg")
+    def test_restart_and_recover_previous_version_live_mp4_without_asking_for_text(self):
+        key = "d" * 32
+        folder = self.home / "jobs" / key
+        folder.mkdir()
+        (folder / "meta.json").write_text(json.dumps(dict(
+            id=key, status="running", name="Dərs", format="mp4", created=1234, engine="kaggle_live")))
+        self.connect()
+        self.assertIn("Nəticəni yoxla", self.state()["jobs"][0]["message"])
+        path = f"kaggle/jobs/{key}/resume"
+        self.assertEqual(self.client.post("/api/" + path).status_code, 403)
+        self.assertEqual(self.post(path).status_code, 400)
+        self.connect_live()
+        self.session.recover_file.return_value = False
+        self.assertEqual(self.post(path).json()["id"], key)
+        result = self.wait_for_result(key)
+        self.assertIn("tapılmadı", result["message"])
+        self.provide_existing(b"x" * 150)
+        self.assertEqual(self.post(path).status_code, 200)
+        self.assertIn("tam oxunmadı", self.wait_for_result(key)["message"])
+        self.assertFalse((folder / "output.mp4").exists())
+        _, movie = fixture(self.home, "demo.mp4", "color=s=64x64:r=10:d=1",
+                           "-f", "lavfi", "-i", "sine=d=1", "-c:v", "mpeg4", "-c:a", "aac")
+        self.provide_existing(movie)
+        self.assertEqual(self.post(path).status_code, 200)
+        self.assertEqual(self.wait_for_result(key)["status"], "done")
+        self.assertEqual(self.session.recover_file.call_args.args[0], f"DersStudio_{key}.mp4")
+        self.assertEqual(self.client.get(f"/api/jobs/{key}/file").content, movie)
+        self.assertEqual(len(self.state()["jobs"]), 1)
+        self.assertEqual(self.post(path).status_code, 400)
+        self.session.execute.assert_not_called()
+        self.session.download.assert_not_called()
+        self.batch.assert_not_called()
+
+    @patch.object(live, "_POLL", .001)
+    @patch.object(live, "_RETRIES", (.001,))
+    def test_lost_channel_only_polls_existing_kernel_and_reads_output(self):
+        self.connect_live()
+        def drop(code, report, stopped):
+            report("DERS:start")
+            report("DERS:stage:voice")
+            raise jupyter.ConnectionLost("channel")
+        self.session.execute.side_effect = drop
+        self.session.check_idle.side_effect = [None, jupyter.ConnectionLost("timeout"),
+                                                jupyter.SessionError("busy"), None]
+        self.provide_existing(sample())
+        result = self.job()
+        self.assertEqual(result["status"], "done", result)
+        self.assertEqual(self.session.check_idle.call_count, 4)
+        self.assertEqual(self.session.recover_file.call_args.args[0], "DersStudio_" + result["id"] + ".wav")
+        self.assertTrue(self.state()["live"]["connected"])
+        self.session.execute.assert_called_once()
+        self.session.download.assert_not_called()
+        self.batch.assert_not_called()
+
+    def test_retry_only_download_after_done(self):
+        self.connect_live()
+        data = sample()
+        def run(code, report, stopped):
+            report("DERS:done:" + str(len(data)))
+        def download(name, target, size, stopped):
+            if self.session.download.call_count == 1:
+                raise jupyter.ConnectionLost("interrupted")
+            self.assertEqual(size, len(data))
+            target.write_bytes(data)
+        self.session.execute.side_effect = run
+        self.session.download.side_effect = download
+        self.assertEqual(self.job()["status"], "done")
+        self.session.execute.assert_called_once()
+        self.assertEqual(self.session.download.call_count, 2)
+        self.session.recover_file.assert_not_called()
+
+    @patch.object(live, "_RETRIES", (.001, .001))
+    def test_lost_kernel_attempts_are_bounded_then_reconnect_via_hint(self):
+        self.connect_live()
+        def drop(code, report, stopped):
+            report("DERS:prepare")
+            raise jupyter.ConnectionLost("interrupted")
+        self.session.execute.side_effect = drop
+        self.session.check_idle.side_effect = [None] + [jupyter.ConnectionLost("lost")] * 3
+        self.session.detach.return_value = ("123", "/api/kernels/owned", "Tesla T4")
+        self.assertEqual(self.job()["status"], "error")
+        self.assertEqual(self.session.check_idle.call_count, 4)
+        self.assertFalse(self.state()["live"]["connected"])
+        self.session.reattach.return_value = True
+        self.connect_live()
+        self.session.reattach.assert_called_once_with(self.session.detach.return_value)
+        self.session.open.assert_called_once()
+        self.session.execute.assert_called_once()
+        self.batch.assert_not_called()
+
+    def test_stop_read_only_poll_does_not_cancel_or_resend(self):
+        self.connect_live()
+        waiting = threading.Event()
+        def idle():
+            if self.session.check_idle.call_count > 1:
+                waiting.set()
+                raise jupyter.SessionError("busy")
+        def drop(code, report, stopped):
+            report("DERS:prepare")
+            raise jupyter.ConnectionLost("drop")
+        self.session.check_idle.side_effect = idle
+        self.session.execute.side_effect = drop
+        key = self.post("kaggle/live/jobs", data=FORM).json()["id"]
+        self.assertTrue(waiting.wait(3))
+        self.assertEqual(self.post(f"kaggle/jobs/{key}/resume").status_code, 409)
+        self.assertEqual(self.post(f"jobs/{key}/cancel").status_code, 200)
+        self.assertEqual(self.wait_for_result(key)["status"], "stopped")
+        self.session.recover_file.assert_not_called()
+        self.session.close.assert_not_called()
+        self.session.execute.assert_called_once()

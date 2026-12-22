@@ -8,6 +8,8 @@ Windows-da **Baslat.cmd** faylını açın. Şəxsi Kaggle notebookuna bir dəf�
 
 Hər dərs üçün mətni Studiyada yazın, icazənizi təsdiqləyin və **Sessiyada video hazırla** seçin. Hazır WAV və ya MP4 **Nəticələr** bölməsinə endirilir. Notebook import etməyə ehtiyac yoxdur. Sessiyanı hər dərsdən sonra açıq saxlasanız, quraşdırılmış modullar növbəti dərsdə də istifadə olunur. İşiniz bitdikdə GPU vaxtına qənaət üçün sessiyanı Kaggle-da dayandırın. [Qoşulma və məxfilik](docs/KAGGLE.md).
 
+Canlı bağlantı kəsilsə, tətbiq başlamış işin nəticəsini avtomatik yoxlamağa çalışır. **Nəticələr → Nəticəni yoxla** ilə də eyni sessiyadan hazır faylı dərsi təkrar göndərmədən ala bilərsiniz. Kaggle mühiti sıfırlandıqda saxlanılmamış nəticə itə bilər.
+
 ## Kaggle-da ayrıca iş göndərmək
 
 1. [Layihəni ZIP kimi endirin](https://github.com/nhesen/DersStudio/archive/refs/heads/main.zip) və tam açın. Windows-da **Kaggle_Baslat.cmd** faylını başladın, macOS və Linux-da `bash start.sh --kaggle` işlədin. Kaggle hesabınıza daxil olun.

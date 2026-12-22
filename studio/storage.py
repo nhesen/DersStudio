@@ -119,6 +119,7 @@ class Store:
         self.audio_source = None
         self.thread = None
         self.live = None
+        self.live_hint = None
         self.connecting = False
         for parent in (self.profiles, self.jobs):
             parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -147,6 +148,8 @@ class Store:
                     directory = safe(self.jobs, job["id"])
                     message = ("İzləmə kəsilib. Kaggle-da yoxlayın və ya izləməni bərpa edin."
                                if job.get("remote") else "Proqram iş tamamlanmadan bağlanıb.")
+                    if job.get("engine") == "kaggle_live":
+                        message = "Eyni Kaggle sessiyasına qoşulub “Nəticəni yoxla” seçin. İş davam edə bilər."
                     job.update(status="stopped", message=message)
                     write(directory, job)
                     shutil.rmtree(directory / "work", ignore_errors=True)
@@ -157,3 +160,4 @@ class Store:
                 if self.thread and self.thread.is_alive():
                     self.thread.join()
                 self.live = None
+                self.live_hint = None

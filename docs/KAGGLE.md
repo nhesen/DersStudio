@@ -13,7 +13,14 @@ DərsStudio [Kaggle Jupyter Server](https://www.kaggle.com/docs/notebooks) vasit
 
 **Ünvan məxfidir.** Bu ünvan sessiyada kod işlətməyə və faylları oxumağa imkan verir. Yalnız özünüzün açdığınız şəxsi sessiyadan istifadə edin. Ünvanı mesaj, şəkil və ya repoda paylaşmayın, brauzerdə yadda saxlamayın. DərsStudio sessiya ünvanını tətbiqin yaddaşında müvəqqəti saxlayır. Proqramı yenidən açanda və ya sessiya bitəndə yenidən qoşulun.
 
-**İzləməni dayandır** yalnız kompüterdə izləməni saxlayır. Canlı işi yenidən izləmək olmur. Bağlantı kəsilərsə, dərsi yenidən göndərməzdən əvvəl notebookun **Output** bölməsində `DersStudio_…` faylını yoxlayın. **Bağlantını kəs** düyməsi Kaggle GPU sessiyasını bağlamır. İşiniz bitəndə Kaggle-da **Stop Session** seçin.
+**İzləməni dayandır** yalnız kompüterdə izləməni saxlayır. **Bağlantını kəs** düyməsi Kaggle GPU sessiyasını bağlamır. Hazır faylları endirəndən sonra GPU vaxtına qənaət üçün Kaggle-da **Stop Session** seçin.
+
+### Canlı bağlantı kəsiləndə
+
+1. Dərsin başladığı təsdiqlənibsə, DərsStudio eyni Python nüvəsinin vəziyyətini avtomatik yoxlayır. Nüvə işi bitirəndə proqram hazır faylı axtarır. Dərs ikinci dəfə göndərilmir.
+2. Avtomatik yoxlama alınmadıqda və ya izləməni dayandırmısınızsa, **Nəticələr** bölməsində həmin dərsin vaxtına baxaraq **Nəticəni yoxla** seçin. Bağlantı yoxdursa, eyni notebookun hazırkı **VSCode Compatible URL** ünvanı ilə qoşulub düyməni yenidən basın. Tətbiq yalnız bu dərsə aid faylı axtarır və FFmpeg ilə yoxlayır.
+3. Fayl tapılmasa, Kaggle-da həmin sessiyanın **Output → /kaggle/working** qovluğunu yeniləyin. İş davam edirsə, bitəndə yenidən yoxlayın. Hazır faylı birbaşa oradan da endirə bilərsiniz. Başqa notebookda və ya yeni sessiyada əvvəlki işin nəticəsi görünməyə bilər.
+4. Əvvəlki sessiya bitibsə və nəticə saxlanılmayıbsa, müvəqqəti faylları bərpa etmək olmur. Yalnız əvvəlki işin dayanmasını yoxladıqdan sonra dərsi yenidən başladın. Uzun quraşdırmada canlı bağlantı tez-tez kəsilirsə, **Yeni iş** rejimini sınayın. Bu rejimdə GPU növbəsi ola bilər.
 
 ### Quraşdırma dayananda
 

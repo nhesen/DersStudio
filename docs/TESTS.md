@@ -69,4 +69,6 @@ Bu ölçmələr sürət və ya oxşarlıq vədi vermir. Sınaq kompüterində 1,
 
 Canlı sessiya sınaqları eyni Python nüvəsində iki dərsin hazırlanmasını, gizli ünvanın saxlanmamasını, bağlantı kəsildikdə təkrar göndərişin qarşısının alınmasını və yalnız yoxlanmış nəticənin qəbulunu əhatə edir. Lokal Jupyter Server sınağında nüvə eyni prosesdə işlədi, GPU aşkarlanması təqlid olundu. Şəxsi Kaggle sessiyasında model emalı təsdiqlənməyib.
 
+`python -m unittest tests.test_live tests.test_live_download tests.test_live_runner` ilə canlı sessiyanın sınaqlarını ayrıca işə sala bilərsiniz. Sınaqlarda bağlantının kəsilməsi, həmin nüvəyə yenidən qoşulma, natamam endirmənin təmizlənməsi və köhnə işin identifikatoru ilə hazır nəticənin yoxlanması təqlid olunur. Sınaq MP4-ü real FFmpeg ilə oxunur.
+
 Playwright və Chromium olan mühitdə `python tests/browser_cloud.py` hesab, şəxsi dataset seçimi, göndəriş, bərpa, axtarış və müxtəlif ekran ölçülərini yoxlayır. Canlı GPU sınağı üçün [şəxsi hesab təlimatını](KAGGLE.md) izləyin.

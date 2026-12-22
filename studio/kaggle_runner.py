@@ -1,6 +1,7 @@
 """Standalone private Kaggle script. Only the verified result goes to /kaggle/working."""
 from __future__ import annotations
 
+import errno
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -276,13 +277,27 @@ def render_prepared(request, profile, prepared, destination):
     maps = ["-map", "0:a:0"] + (["-map", "0:v:0"] if video else [])
     subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-i", path, *maps, "-f", "null", "-"],
                    cwd=profile, env=env, check=True, capture_output=True)
-    with destination.open("xb") as out:
+    # A reconnecting client must never find a half-written output. Stage on
+    # the destination filesystem, then publish the finished bytes without
+    # replacing an existing lesson (even if another writer raced this one).
+    with tempfile.TemporaryDirectory(dir=destination.parent) as pending:
+        staged = Path(pending) / "media.part"
+        with staged.open("xb") as out, path.open("rb") as stream:
+            shutil.copyfileobj(stream, out)
         try:
-            with path.open("rb") as stream:
-                shutil.copyfileobj(stream, out)
-        except BaseException:
-            destination.unlink(missing_ok=True)
-            raise
+            os.link(staged, destination)
+        except OSError as exc:
+            if exc.errno not in (errno.EOPNOTSUPP, errno.ENOSYS, errno.EPERM, errno.EXDEV):
+                raise
+            # Some cloud mounts only support rename. Reserve the final name
+            # exclusively before replacing our own empty placeholder.
+            with destination.open("xb"):
+                pass
+            try:
+                os.replace(staged, destination)
+            except BaseException:
+                destination.unlink(missing_ok=True)
+                raise
     print("Nəticə hazırdır.", flush=True)
 
 

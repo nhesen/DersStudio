@@ -152,7 +152,13 @@ async function changeSession(connect) {
   try {
     const result = await api('kaggle/live/' + (connect ? 'connect' : 'disconnect'),'POST',body);
     state.live = {connected:connect && !!result.connected, gpu:connect ? result.gpu : ''};
-    toast(connect ? 'Kaggle sessiyasına qoşuldunuz.' : 'Bağlantı kəsildi. GPU sessiyasını Kaggle-da ayrıca dayandırın.');
+    const recovery = $('progresscard').querySelector('[data-resume]');
+    if (state.live.connected && liveMode() && recovery && state.jobs.some(j => j.id === recovery.dataset.resume && j.engine === 'kaggle_live')) {
+      toast('Qoşuldunuz. Dərsin kartında “Nəticəni yoxla” seçin.');
+      recovery.focus();
+    } else {
+      toast(connect ? 'Kaggle sessiyasına qoşuldunuz.' : 'Bağlantı kəsildi. GPU sessiyasını Kaggle-da ayrıca dayandırın.');
+    }
   } catch (err) {
     $('liveError').textContent = /https?:|[?=]/i.test(err.message) ? 'Bağlantı alınmadı. Sessiyanı Kaggle-da yoxlayın.' : err.message;
     show('liveError',true);
@@ -319,11 +325,30 @@ document.addEventListener('click', async e => {
   }
   if (pack) return packProfile(button);
   if (resume) {
+    const live = state.jobs.find(j => j.id === resume)?.engine === 'kaggle_live';
+    if (live && !state.live?.connected) {
+      if (state.active || liveBusy) return toast('Əvvəlcə cari əməliyyatın bitməsini gözləyin.');
+      $('liveMode').checked = true;
+      $('permission').checked = false;
+      selectBackend('kaggle');
+      activeView = resume;
+      renderJobs();
+      filterJobs();
+      toast('Eyni Kaggle sessiyasının cari VSCode Compatible URL ünvanını yapışdırıb “Qoşul” seçin.');
+      if (location.hash === '#studio') return $('liveUrl').focus();
+      window.addEventListener('hashchange', () => $('liveUrl').focus(), {once:true});
+      location.hash = '#studio';
+      return;
+    }
     button.disabled = true;
     try {
       await api('kaggle/jobs/' + resume + '/resume','POST');
+      if (live) activeView = resume;
       await refresh();
-    } catch (err) { toast(err.message); }
+    } catch (err) {
+      toast(err.message);
+      if (live) await refresh();
+    }
     finally { button.disabled = false; }
   }
 });

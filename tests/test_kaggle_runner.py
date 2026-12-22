@@ -1,5 +1,6 @@
 """Exercise the private script without Kaggle, model downloads or a GPU."""
 import contextlib
+import errno
 import io
 import json
 import os
@@ -208,3 +209,36 @@ voice.synthesize = voice_mock
         with self.assertRaisesRegex(RuntimeError, "Emal"):
             self.local_job("wav", "cpu")
         self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_output_copy_failure_or_race_does_not_publish_partial_bytes(self):
+        self.profile.mkdir()
+        (self.profile / "result.mp4").write_bytes(b"complete output")
+        destination = self.output / "result.mp4"
+        def incomplete(src, dst):
+            dst.write(b"half")
+            self.assertFalse(destination.exists())
+            raise OSError("interrupted")
+        def race(src, dst):
+            dst.write(src.read())
+            destination.write_bytes(b"existing movie")
+        with patch.object(runner.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+            for copy in (incomplete, race):
+                with patch.object(shutil, "copyfileobj", side_effect=copy), self.assertRaises(OSError):
+                    runner.render_prepared(self.request, self.profile, (self.root, sys.executable, {}), destination)
+                if copy == incomplete:
+                    self.assertEqual(list(self.output.iterdir()), [])
+                else:
+                    self.assertEqual(list(self.output.iterdir()), [destination])
+                    self.assertEqual(destination.read_bytes(), b"existing movie")
+
+    def test_output_on_mount_without_hard_links(self):
+        self.profile.mkdir()
+        (self.profile / "result.mp4").write_bytes(b"full movie")
+        destination = self.output / "result.mp4"
+        with patch.object(runner.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                patch.object(os, "link", side_effect=OSError(errno.EOPNOTSUPP, "unsupported")):
+            runner.render_prepared(self.request, self.profile, (self.root, sys.executable, {}), destination)
+            with self.assertRaises(FileExistsError):
+                runner.render_prepared(self.request, self.profile, (self.root, sys.executable, {}), destination)
+        self.assertEqual(list(self.output.iterdir()), [destination])
+        self.assertEqual(destination.read_bytes(), b"full movie")

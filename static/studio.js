@@ -455,8 +455,12 @@ function jobCard(j) {
   if (running && kaggle) {
     output = '<progress aria-label="Kaggle işi"></progress>' +
       '<button type="button" class="link danger" data-stop="' + j.id + '">İzləməni dayandır</button><p>' +
-      (j.engine === 'kaggle_live' ? 'İzləməni bərpa etmək olmur. GPU sessiyasını Kaggle-da ayrıca dayandırın.' :
+      (j.engine === 'kaggle_live' ? 'Bu düymə yalnız izləməni dayandırır. Sessiyanı açıq saxlayıb nəticəni sonra yoxlaya bilərsiniz.' :
         'Bu düymə yalnız izləməni dayandırır. GPU işini Kaggle-da dayandırın.') + '</p>';
+  }
+  if (j.engine === 'kaggle_live' && !running && !ready) {
+    output = '<p>Hazır faylı eyni Kaggle sessiyasında yoxlaya bilərsiniz. Dərs təkrar göndərilmir.</p>' +
+      '<button type="button" class="btn" data-resume="' + j.id + '">Nəticəni yoxla</button>';
   }
   if (ready) {
     output = '<' + tag + ' preload="none" playsinline controls src="' + url + '"></' + tag + '>' +
@@ -585,8 +589,9 @@ document.addEventListener('click', async event => {
     }
     if (stop) {
       await api('jobs/' + stop + '/cancel','POST');
-      toast(['kaggle','kaggle_live'].includes(state.jobs.find(j => j.id === stop)?.engine) ?
-        'İzləmə dayandırılır. GPU-nu Kaggle-da dayandırın.' : 'Emal dayandırılır.');
+      const engine = state.jobs.find(j => j.id === stop)?.engine;
+      toast(engine === 'kaggle_live' ? 'İzləmə dayandırılır. Nəticəni almaq üçün sessiyanı açıq saxlayın.' :
+        engine === 'kaggle' ? 'İzləmə dayandırılır. GPU-nu Kaggle-da dayandırın.' : 'Emal dayandırılır.');
     }
   } catch (err) { toast(err.message); }
 });
