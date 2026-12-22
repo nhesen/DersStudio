@@ -1,0 +1,98 @@
+"""Local test of the cloud editor and job monitor in Chromium, with no network."""
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+from browser_smoke import chromium_path, server, submit
+
+
+def exercise(page, url):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url)
+    expect(page.locator("#recent button")).to_have_count(3)
+    expect(page.locator(".hero")).to_have_css("display", "flex")
+    # The local server and assets are real. Only account and job responses are simulated.
+    page.route("**/api/kaggle/account", lambda route: route.fulfill(
+        json={"username": "teacher", "remaining_hours": 3.0, "datasets": ["teacher/private-profile"]}))
+    page.locator("#checkHome").click()
+    expect(page.locator("#connection")).to_have_text("Qoşulub")
+    page.locator(".heroActions a").click()
+    expect(page.locator("#quota")).to_contain_text("3.0")
+    expect(page.locator("#dataset")).to_have_value("teacher/private-profile")
+    page.locator("#dataset").fill("https://www.kaggle.com/code/teacher/example")
+    page.locator("#profileSettings button").click()
+    expect(page.locator("#saved")).to_contain_text("dataset linkini")
+    page.locator("#privateProfiles").select_option("teacher/private-profile")
+    page.locator("#profileSettings button").click()
+    page.reload()
+    page.locator('#gpuSettings [data-mode="mp4"]').click()
+    expect(page.locator("#cloudDataset")).to_have_value("teacher/private-profile")
+    expect(page.locator("#localPanel")).to_be_hidden()
+    expect(page.locator("#cloudOffset")).to_be_visible()
+    page.locator("#cloudOffset").select_option("-40")
+    page.locator("#sample").click()
+    expect(page.locator("#script")).to_have_value("Salam, əziz tələbələr!")
+    expect(page.locator("#permission:invalid")).to_have_count(1)
+    page.locator("#permission").check()
+    page.locator("#lesson").fill("Mətn sınağı")
+    state = page.request.get("/api/state").json()
+    key = "e" * 32
+    job = dict(id=key, name="Mətn sınağı", status="running", engine="kaggle", created=1,
+               progress=0, format="mp4", message="Kaggle növbəsindədir.", remote=f"teacher/dersstudio-{key}/1")
+    state.update(jobs=[job], active=key)
+    submitted = []
+
+    def send(route):
+        submitted.append(route.request.post_data_buffer)
+        route.fulfill(json={"id": key})
+
+    page.route("**/api/kaggle/jobs", send)
+    page.route("**/api/state", lambda route: route.fulfill(json=state))
+    page.route("**/api/jobs/" + key, lambda route: route.fulfill(json=job))
+    submit(page, "/api/kaggle/jobs", "#generate")
+    expect(page.locator("#progresscard")).to_contain_text("İzləməni dayandır")
+    assert len(submitted) == 1
+    body = submitted[0]
+    assert b'teacher/private-profile' in body and b'\r\n-40\r\n' in body
+    assert "Salam, əziz tələbələr!".encode() in body and b'filename=' not in body
+    assert b'name="profile"' not in body and b'name="clip"' not in body
+    state.update(active=None)
+    job.update(status="stopped", message="Dayandı")
+    page.locator('nav [href="#results"]').click()
+    expect(page.locator("#jobList [data-resume]")).to_be_visible(timeout=7000)
+    page.route("**/api/kaggle/jobs/*/resume", lambda route: route.fulfill(json={"id": key}))
+    job.update(status="done", progress=100, message="Hazırdır", size=18883, duration=1.5)
+    page.locator("#jobList [data-resume]").click()
+    expect(page.locator("#jobList a[download]")).to_have_attribute("href", f"/api/jobs/{key}/file?download=true")
+    assert len(submitted) == 1
+    page.locator("#search").click()
+    page.locator("#filter").fill("xyz")
+    expect(page.locator("#noMatch")).to_be_visible()
+    page.locator("#filter").fill("Mətn")
+    expect(page.locator("#noMatch")).to_be_hidden()
+    for width in (1363, 1024, 820, 768, 393, 360, 320):
+        page.set_viewport_size({"width": width, "height": 820})
+        for tab in ("home", "studio", "profiles", "results", "setup"):
+            page.locator(f'nav [href="#{tab}"]').click()
+            expect(page.locator("#" + tab)).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth") <= width, (tab, width)
+    page.locator('nav [href="#home"]').click()
+    page.locator('.tiles [data-mode="wav"]').click()
+    expect(page.locator("#cloudSync")).to_be_hidden()
+    expect(page.locator("#permission")).not_to_be_checked()
+    page.locator('[name="backend"][value="local"]').check()
+    expect(page.locator("#localPanel")).to_be_visible()
+    expect(page.locator("#cloudDataset")).to_be_hidden()
+    expect(page.locator("#script")).to_have_value("Salam, əziz tələbələr!")
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp, server(Path(tmp)) as url, sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, executable_path=chromium_path())
+        try:
+            exercise(browser.new_page(base_url=url), url)
+            print("Account, dataset, consent, cloud request, resume, search and 35 viewport checks OK")
+        finally:
+            browser.close()

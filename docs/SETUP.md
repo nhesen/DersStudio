@@ -1,5 +1,7 @@
 # DərsStudio-nun quraşdırılması
 
+**Kaggle GPU** istifadə edəcəksinizsə, [bu təlimatla](KAGGLE.md) başlayın. Aşağıdakı tam quraşdırma kompüterdə yerli AI emalı üçündür.
+
 ## Windows 10 və 11, 64 bit
 
 1. Layihənin ZIP faylını tam açın. Qısa və yazmağa icazəniz olan qovluq seçin, məsələn `C:\DersStudio`. ZIP-in içindən başlatmayın.

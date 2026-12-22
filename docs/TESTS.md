@@ -60,3 +60,9 @@ Dodaqlar bir kadr tez hərəkət edirsə, əmrə `--lip-offset-ms 40` əlavə ed
 | Birgə sınaq | Saxlanmış profil və qısa mətn əsasında 1,60 saniyə, 40 kadr, H.264 və AAC |
 
 Bu ölçmələr sürət və ya oxşarlıq vədi vermir. Sınaq kompüterində 1,09 saniyəlik kiçik klipin üz dəyişimi və dodaq emalı təxminən 63 saniyə çəkdi. Uzun dərsin başdan sona emalı, ayrıca VoiceStudio tətbiqi, çoxdilli baza modelinin ayrıca çəkiləri, Windows və macOS-da yerli açılış, CUDA və MPS sınaqdan keçirilməyib.
+
+## Kaggle bağlantısının oflayn sınağı
+
+`python -m unittest discover -v` şəxsi profilin yoxlanmasını, skriptin mətnlə təhlükəsiz yaradılmasını, GPU seçimini, növbəni, dayanmanı, yenidən qoşulmanı və WAV/MP4 nəticələrinin yoxlanmasını əhatə edir. Kaggle sorğuları və neyron modelləri təqlid edilir. Klaviaturadan giriş və GPU kvotası tələb edilmir.
+
+Playwright və Chromium olan mühitdə `python tests/browser_cloud.py` hesab, şəxsi dataset seçimi, göndəriş, bərpa, axtarış və müxtəlif ekran ölçülərini yoxlayır. Canlı GPU sınağı üçün [şəxsi hesab təlimatını](KAGGLE.md) izləyin.

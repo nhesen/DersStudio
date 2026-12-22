@@ -25,6 +25,7 @@ FACE = TOOLS / "facefusion"
 FACE_SHA = "decc6c9d8f8e014878624452c6e8fe208726b4ec"
 WINDOWS = sys.platform == "win32"
 PYTHON = Path("Scripts/python.exe" if WINDOWS else "bin/python")
+KAGGLE_VERSION = "2.2.6"
 
 
 def run(*args, cwd=ROOT):
@@ -113,6 +114,45 @@ def core(py: Path):
         mark.write_bytes(recipe.encode())
 
 
+def kaggle_setup(py: Path, *, interactive: bool):
+    """Use the local Kaggle CLI's credentials. The UI never handles secrets."""
+    # Importing kaggle also tries authentication. Check the package version
+    # without an import so setup-only and unattended installs stay offline
+    # when the package is already installed.
+    version = ("from importlib.metadata import version; import sys; "
+               f"sys.exit(version('kaggle') != '{KAGGLE_VERSION}')")
+    if subprocess.run([py, "-I", "-c", version], stderr=subprocess.DEVNULL).returncode:
+        install(py, f"kaggle=={KAGGLE_VERSION}")
+    if not interactive:
+        return
+    # In 2.2.6 importing the SDK may catch a failed login and still succeed.
+    # Check whether the SDK actually selected an authentication method.
+    probe = ("from kaggle import api; import sys; "
+             "sys.exit(0 if api.config_values.get(api.CONFIG_NAME_AUTH_METHOD) else 11)")
+
+    def credentials():
+        return subprocess.run([py, "-I", "-c", probe], timeout=30,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+    try:
+        status = credentials()
+        if status == 0:
+            return
+        if status == 11:
+            print("Kaggle səhifəsində profilin saxlandığı hesaba daxil olun. "
+                  "Girişi keçmək üçün Ctrl+C basın.", flush=True)
+            # The OAuth callback handler can log the callback URL to stderr.
+            subprocess.run([py, "-I", "-m", "kaggle", "auth", "login"],
+                           stderr=subprocess.DEVNULL, timeout=240)
+            if credentials() == 0:
+                return
+    except (KeyboardInterrupt, subprocess.TimeoutExpired):
+        pass
+    launcher = "Kaggle_Baslat.cmd" if WINDOWS else "bash start.sh --kaggle"
+    print("Kaggle girişi təsdiqlənmədi. Studiya açılır. "
+          f"GPU üçün proqramı bağlayıb yenidən başladın ({launcher}).", flush=True)
+
+
 def voice(py: Path, cuda: bool):
     print("Səs modulu quraşdırılır • model faylları yoxlanacaq.", flush=True)
     req = ROOT / "requirements-voice.txt"
@@ -183,6 +223,7 @@ def main():
     parser.add_argument("--face", action="store_true", help="FaceFusion qur")
     parser.add_argument("--full", action="store_true", help="Hər iki AI modulunu qur")
     parser.add_argument("--cuda", action="store_true", help="Seçilən modulları NVIDIA GPU üçün qur")
+    parser.add_argument("--kaggle", action="store_true", help="Kaggle GPU bağlantısını qur")
     parser.add_argument("--setup-only", action="store_true", help="Quraşdırmadan sonra çıx")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
@@ -196,6 +237,8 @@ def main():
     ensure_media()
     py = environment(ROOT / ".venv")
     core(py)
+    if opt.kaggle:
+        kaggle_setup(py, interactive=not (opt.setup_only or opt.no_browser))
     if opt.voice or opt.full:
         voice(py, opt.cuda)
     if opt.face or opt.full:

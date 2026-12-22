@@ -270,6 +270,7 @@ def exercise(page, url, audio, clip):
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(url)
+    page.locator('[data-mode="local"]').first.click()
     page.locator("#studio [data-new]").click()
     page.locator("#reference").set_input_files(audio)
     page.locator("#pvideo").set_input_files(clip)

@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import external, media, video, voice, workflow
+from . import cloud, external, media, video, voice, workflow
 from .storage import Store, home, records, safe, read, write, allocate, asset_path, output_path
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
@@ -128,6 +128,25 @@ def create_app(data_dir: Path | None = None, *, on_ready=None) -> FastAPI:
                 raise HTTPException(409, "Emal tamamlanana qədər profili silmək olmaz.")
             shutil.rmtree(safe(store.profiles, key))
         return {"ok": True}
+
+    @api.post("/api/profiles/{key}/pack")
+    def profile_pack(key: str):
+        return cloud.profile_pack(store, key)
+
+    @api.post("/api/kaggle/account")
+    def kaggle_account():
+        return cloud.account()
+
+    @api.post("/api/kaggle/jobs")
+    def kaggle_job(dataset: str = Form(...), text: str = Form(...), name: str = Form(""),
+                   format: str = Form("mp4"), consent: bool = Form(False),
+                   speed: float = Form(1), lip_offset_ms: int = Form(0)):
+        return cloud.start(store, dataset=dataset, text=text, name=name, format=format,
+                           consent=consent, speed=speed, lip_offset_ms=lip_offset_ms)
+
+    @api.post("/api/kaggle/jobs/{key}/resume")
+    def kaggle_resume(key: str):
+        return cloud.resume(store, key)
 
     @api.post("/api/jobs")
     def create_job(engine: str = Form(...), format: str = Form(...), name: str = Form(""),

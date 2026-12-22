@@ -4,6 +4,16 @@ const all = s => [...document.querySelectorAll(s)];
 const show = (id,on) => { $(id).hidden = !on; };
 const esc = v => String(v ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const paths = {
+  home:'M3 10l9-8 9 8v11h-6v-7H9v7H3z',
+  tiles:'M3 5q0-2 2-2h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2zM14 5q0-2 2-2h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2zM3 16q0-2 2-2h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2zM14 16q0-2 2-2h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2z',
+  history:'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2',
+  search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M16 16l5 5',
+  eye:'M1 12q11-16 22 0-11 16-22 0ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  bell:'M4 14Q5 13 5 10a7 7 0 0 1 14 0q0 3 1 4 3 4-1 4H5q-4 0-1-4M10 21q2 2 4 0',
+  cloud:'M7 19a5 5 0 1 1 0-10 7 7 0 0 1 13 2q6 7-2 8H7Z',
+  monitor:'M4 3h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V5q0-2 2-2M12 16v5m-5 0h10',
+  next:'M9 5l7 7-7 7',more:'M4 12h.6M11.7 12h.6M19.4 12h.6',
+  refresh:'M21 11a9 9 0 1 0-3 8M21 4v7h-7',
   edit:'M15 5l4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z',
   user:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
   folder:'M2 7a3 3 0 0 1 3-3h5l3 3h6a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z',
@@ -25,13 +35,14 @@ const icon = name => '<i>' + svg(name) + '</i>';
 all('[data-i]').forEach(el => { el.innerHTML = svg(el.dataset.i); });
 $('wave').innerHTML = Array.from({length:39}, (_,i) => {
   const h = 2 + (4 + 11*Math.sin(.65*i)**2 + 10*Math.cos(1.48*i)**2)*Math.sin(Math.PI*i/42);
-  return '<path stroke="#71bb9d" stroke-linecap="round" stroke-width="2.3" d="M' +
+  return '<path stroke="#71a9ff" stroke-linecap="round" stroke-width="2.3" d="M' +
     (149 + 3.55*i) + ' ' + (34-h) + 'v' + 2*h + '"/>';
 }).join('');
 
 let state = {profiles:[], jobs:[], tools:{}}, notification, poll, activeView;
 let profileId, submitting = false, stateVersion = 0;
 const profile = () => state.profiles.find(p => p.id === $('profile').value);
+const cloudMode = () => $('produce').elements.backend.value === 'kaggle';
 const format = () => $('produce').elements.format.value;
 const lipSyncEnabled = () => format() === 'mp4' && $('engine').value !== 'original' && $('lips').checked;
 const asset = (p, key) => '/api/profiles/' + p.id + '/' + key;
@@ -55,7 +66,7 @@ async function api(path, method='GET', body) {
   return result;
 }
 function navigate() {
-  const page = ['profiles','results','setup'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'studio';
+  const page = ['studio','profiles','results','setup'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
   all('main .page').forEach(el => { el.hidden = el.id !== page; });
   all('nav a').forEach(el => el.classList.toggle('current', el.hash === '#' + page));
   all('main audio, main video').forEach(el => { if (el.closest('.page').hidden) el.pause(); });
@@ -76,7 +87,7 @@ function setText(text) {
   $('script').value = text;
   stats();
 }
-$('sample').onclick = () => setText('Salam, uşaqlar! Bu gün işığın necə yayıldığını öyrənəcəyik.\n\nƏlinizi lampanın qarşısına tutun. Divarda nə görürsünüz? Əliniz işığın yolunu kəsir və divarda kölgə yaranır.');
+$('sample').onclick = () => setText(cloudMode() ? 'Salam, əziz tələbələr!' : 'Salam, uşaqlar! Bu gün işığın necə yayıldığını öyrənəcəyik.\n\nƏlinizi lampanın qarşısına tutun. Divarda nə görürsünüz? Əliniz işığın yolunu kəsir və divarda kölgə yaranır.');
 $('openText').onclick = () => $('import').click();
 $('import').onchange = async e => {
   const file = e.target.files[0];
@@ -194,6 +205,29 @@ async function loadVoices() {
 $('loadvoices').onclick = loadVoices;
 let beforeOriginal;
 function controls() {
+  const cloud = cloudMode();
+  show('gpuPanel',cloud);
+  show('localPanel',!cloud);
+  show('cloudSync',cloud && format() === 'mp4');
+  $('cloudDataset').required = cloud;
+  $('permissionText').textContent = cloud ? 'Mətnin şəxsi Kaggle hesabına göndərilməsinə, səs və görüntüdən istifadəyə icazəm var.' :
+    'Bu materiallardan istifadə üçün icazəm var.';
+  document.querySelector('[name=format][value=mp3]').parentElement.hidden = cloud;
+  if (cloud) {
+    for (const el of all('[name=format]')) el.disabled = el.value === 'mp3';
+    for (const id of ['motion','lipTiming','originalHint','audioinput','externalVoices','swapInput']) show(id,false);
+    for (const id of ['recording','vs']) $(id).required = false;
+    $('script').required = true;
+    show('writing',true);
+    show('speedbox',true);
+    $('help').textContent = format() === 'mp4' ?
+      'Şəxsi Kaggle tapşırığı səsi yaradır və dodaqları videoya uyğunlaşdırır.' :
+      'Şəxsi Kaggle tapşırığı yalnız səsi hazırlayır.';
+    $('generate').disabled = !state.token || submitting || !!state.active;
+    $('generate').querySelector('span').textContent = submitting ? 'Göndərilir…' : state.active ?
+      'Dərs hazırlanır…' : format() === 'mp4' ? 'Kaggle-da video hazırla' : 'Kaggle-da səsləndir';
+    return;
+  }
   const mode = $('engine').value, original = mode === 'original', upload = mode === 'upload';
   if (original && !beforeOriginal) {
     beforeOriginal = {format:format(), swap:$('swap').checked, lips:$('lips').checked};
@@ -395,7 +429,10 @@ $('newprofile').onsubmit = async e => {
     $('store').textContent = 'Profili saxla';
   }
   $('dialog').close();
-  if (await refresh(saved.id)) toast('Profil saxlanıldı.');
+  if (await refresh(saved.id)) {
+    if (cloudMode()) location.hash = '#profiles';
+    toast('Profil kompüterdə saxlanıldı.');
+  }
 };
 
 function profileCard(p) {
@@ -404,13 +441,15 @@ function profileCard(p) {
     (p.reference ? '<audio controls preload="none" src="' + asset(p,'reference') + '"></audio>' : '') +
     (p.video ? '<details><summary>Videoya bax</summary><video controls playsinline preload="none" src="' + asset(p,'video') + '"></video></details>' : '') +
     '<div class="row actions"><button class="link danger" data-remove="profiles/' + p.id +
-    '">Profili sil</button><button class="btn" data-choose="' + p.id + '">İstifadə et</button></div></article>';
+    '">Profili sil</button>' + (p.reference ? '<button class="link" data-pack="' + p.id + '">Profil ZIP</button>' : '') +
+    '<button class="btn" data-choose="' + p.id + '">İstifadə et</button></div></article>';
 }
 function jobCard(j) {
   const running = j.status === 'running', ready = j.status === 'done';
   const url = '/api/jobs/' + j.id + '/file', tag = j.format === 'mp4' ? 'video' : 'audio';
   let output = '';
   if (running) output = '<progress max="100" value="' + j.progress + '"></progress><button type="button" class="link danger" data-stop="' + j.id + '">Dayandır</button>';
+  if (running && j.engine === 'kaggle') output = '<progress aria-label="Kaggle işi"></progress><button type="button" class="link danger" data-stop="' + j.id + '">İzləməni dayandır</button><p>Bu düymə yalnız izləməni dayandırır. GPU işini Kaggle-da dayandırın.</p>';
   if (ready) {
     output = '<' + tag + ' preload="none" playsinline controls src="' + url + '"></' + tag + '>' +
       '<div class="row actions"><p>' + clock(j.duration) + ' · ' + (j.size/1048576).toFixed(2) + ' MB</p>' +
@@ -418,15 +457,20 @@ function jobCard(j) {
     if (reusable(j)) output += '<button type="button" class="btn" data-reuse="' + j.id + '">' + icon('video') + 'Bu səslə video hazırla</button>';
     if (j.lip_sync || j.swap) output += '<p>Üz aşkarlanmasa, bəzi kadrlar dəyişməyə bilər. Paylaşmazdan əvvəl videonu yoxlayın.</p>';
   }
+  if (j.engine === 'kaggle' && /^[a-zA-Z0-9_-]+\/dersstudio-[0-9a-f]{32}\/[1-9][0-9]*$/.test(j.remote || '')) {
+    const path = j.remote.split('/').slice(0,2).join('/');
+    output += '<div class="row actions"><a target="_blank" rel="noopener noreferrer" class="link" href="https://www.kaggle.com/code/' + path + '">Kaggle-da aç ↗</a>' +
+      (!running && !ready ? '<button type="button" class="btn" data-resume="' + j.id + '">İzləməni bərpa et</button>' : '') + '</div>';
+  }
   return '<div class="row"><h3>' + esc(j.name) + '</h3><span class="tag">' +
-    (running ? j.progress + '%' : j.format.toUpperCase()) + '</span></div><div><p>' +
+    (running && j.engine !== 'kaggle' ? j.progress + '%' : j.format.toUpperCase()) + '</span></div><div><p>' +
     (j.profile ? esc(j.profile) + ' · ' : '') + new Date(j.created).toLocaleString('az-AZ') + '</p><p class="' +
     (j.status === 'error' ? 'bad' : '') + '">' + esc(j.message) + '</p></div>' + output;
 }
 function renderJobs() {
   $('count').textContent = state.jobs.length || '';
   $('jobList').innerHTML = state.jobs.map(j => '<article class="job" id="job-' + j.id + '">' + jobCard(j) +
-    (j.status === 'running' ? '' : '<button class="link danger" data-remove="jobs/' + j.id + '">Nəticəni sil</button>') + '</article>').join('') ||
+    (j.status === 'running' ? '' : '<button class="link danger" data-remove="jobs/' + j.id + '">Yerli nüsxəni sil</button>') + '</article>').join('') ||
     '<article class="empty">' + icon('folder') + '<h3>Hələ dərs yoxdur</h3><p>Hazırladığınız səs və videolar burada görünəcək.</p><a class="btn" href="#studio">Studiyaya keç</a></article>';
   const current = state.jobs.find(j => j.id === activeView);
   $('progresscard').className = 'job';
@@ -487,11 +531,14 @@ async function refresh(preferred) {
   if (state.active) activeView = state.active;
   else if (!state.jobs.some(j => j.id === activeView)) activeView = null;
   renderJobs();
+  dashboard();
+  filterJobs();
   if (state.active) poll = setTimeout(() => watch(next.active,version), 1000);
   return true;
 }
 $('refresh').onclick = async () => { if (await refresh()) toast('Yoxlama bitdi.'); };
 function reuseAudio(id) {
+  selectBackend('local');
   const job = state.jobs.find(j => j.id === id && reusable(j));
   if (!job) return toast('Bu səs artıq arxivdə yoxdur.');
   all('main audio, main video').forEach(el => el.pause());
@@ -515,25 +562,27 @@ document.addEventListener('click', async event => {
   if (reuse) return reuseAudio(reuse);
   if (btn.hasAttribute('data-new')) return newProfile();
   if (choose) {
+    selectBackend('local');
     $('profile').value = choose;
     selectedProfile();
     location.hash = '#studio';
   }
   try {
     if (remove && confirm(remove.startsWith('profiles/') ?
-      'Profil və ona aid nümunələr silinsin? Hazır dərslər ayrıca saxlanır.' : 'Nəticə kompüterdən silinsin?')) {
+      'Profil və ona aid nümunələr silinsin? Hazır dərslər ayrıca saxlanır.' : 'Yerli nüsxə silinsin? Kaggle-dakı iş və nəticə hesabda qalır.')) {
       await api(remove,'DELETE');
       await refresh();
     }
     if (stop) {
       await api('jobs/' + stop + '/cancel','POST');
-      toast('Emal dayandırılır.');
+      toast(state.jobs.find(j => j.id === stop)?.engine === 'kaggle' ? 'İzləmə dayandırılır. GPU-nu Kaggle-da dayandırın.' : 'Emal dayandırılır.');
     }
   } catch (err) { toast(err.message); }
 });
 $('produce').onsubmit = async event => {
   event.preventDefault();
   if ($('generate').disabled) return;
+  if (cloudMode()) return submitCloud();
   const engine = $('engine').value, movie = format() === 'mp4';
   if (['localdoc','omnivoice'].includes(engine) && !profile()?.reference) return newProfile();
   const data = new FormData();
@@ -565,5 +614,3 @@ $('produce').onsubmit = async event => {
     controls();
   }
 };
-stats();
-refresh();

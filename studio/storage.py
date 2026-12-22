@@ -143,7 +143,9 @@ class Store:
             for job in records(self.jobs):
                 if job["status"] == "running":
                     directory = safe(self.jobs, job["id"])
-                    job.update(status="stopped", message="Proqram iş tamamlanmadan bağlanıb.")
+                    message = ("İzləmə kəsilib. Kaggle-da yoxlayın və ya izləməni bərpa edin."
+                               if job.get("remote") else "Proqram iş tamamlanmadan bağlanıb.")
+                    job.update(status="stopped", message=message)
                     write(directory, job)
                     shutil.rmtree(directory / "work", ignore_errors=True)
             try:

@@ -1,25 +1,67 @@
 <!doctype html>
 <html lang="az">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>DərsStudio · Video və səs</title>
 <link rel="icon" href="/static/mark.svg"><link rel="stylesheet" href="/static/studio.css">
+<link rel="stylesheet" href="/static/flow.css">
 <script defer src="/static/studio.js"></script>
+<script defer src="/static/flow.js"></script>
 </head>
 <body>
-<aside>
- <a class="brand" href="#studio"><img width="35" src="/static/mark.svg" alt="">Dərs<span>Studio</span></a>
- <nav>
-  <a href="#studio"><i data-i="edit"></i>Studiya</a>
+<div class="mast"><div class="wrap top">
+ <a class="brand" href="#home"><img width="34" height="34" src="/static/mark.svg" alt="">DərsStudio</a>
+ <nav aria-label="Əsas menyu">
+  <a href="#home"><i data-i="home"></i>Əsas</a>
+  <a href="#studio"><i data-i="tiles"></i>Studiya</a>
   <a href="#profiles"><i data-i="user"></i>Profillər</a>
-  <a href="#results"><i data-i="folder"></i>Nəticələr <small id="count"></small></a>
-  <a href="#setup"><i data-i="settings"></i>Quraşdırma</a>
+  <a href="#results"><i data-i="history"></i>Nəticələr <small id="count"></small></a>
+  <a href="#setup"><i data-i="settings"></i>Ayarlar</a>
  </nav>
- <div class="privacy"><i data-i="shield"></i><b>Lokal rejim</b><p>Səs və görüntülər bu kompüterdə saxlanılır.</p></div>
-</aside>
-<main>
- <section id="studio" class="page">
-  <header><div><div class="kicker">STUDİYA</div><h1>Yeni dərs</h1></div><button data-new class="btn"><i data-i="plus"></i>Yeni profil</button></header>
+ <div class="shortcuts">
+  <button class="round" id="search" aria-label="Dərs axtar" title="Dərs axtar"><i data-i="search"></i></button>
+  <button class="round" id="contrast" aria-label="Yüksək kontrast" aria-pressed="false" title="Yüksək kontrast"><i data-i="eye"></i></button>
+  <a class="round" href="#setup" aria-label="Kaggle bağlantısı" title="Kaggle bağlantısı"><i data-i="cloud"></i></a>
+  <a class="round" href="#results" aria-label="Tapşırıqlar" title="Tapşırıqlar"><i data-i="bell"></i><b id="runningBadge" hidden>1</b></a>
+ </div>
+</div></div>
+<main class="wrap">
+ <section id="home" class="page">
+  <section class="hero">
+   <div class="heroCopy">
+    <div class="live"><span class="liveDot"></span>Kaggle GPU<button type="button" id="gpuState">Bağlantını yoxla</button></div>
+    <h1>Dərsini hazırla</h1>
+    <div class="heroActions">
+     <button class="btn primary" data-mode="mp4"><i data-i="plus"></i>Yeni dərs</button>
+     <a href="#setup" class="btn"><i data-i="cloud"></i>Kaggle ayarları</a>
+    </div>
+   </div>
+   <button class="round heroInfo" id="guide" aria-label="Necə işləyir?" title="Necə işləyir?"><i data-i="more"></i></button>
+  </section>
+  <div class="row heading"><h2>Studiya alətləri</h2><a class="link" href="#studio"><i data-i="sliders"></i>Studiyanı aç</a></div>
+  <div class="tiles">
+   <button data-mode="wav" class="gold">Səsləndirmə<span class="illus"></span><span class="round"><i data-i="play"></i></span></button>
+   <button data-mode="mp4" class="blue">Avatar videosu<span class="illus"></span><span class="round"><i data-i="play"></i></span></button>
+   <button data-mode="local" class="coral">Lokal montaj<span class="illus"></span><span class="round"><i data-i="play"></i></span></button>
+   <button data-new class="violet">Yeni profil<span class="illus"></span><span class="round"><i data-i="plus"></i></span></button>
+  </div>
+  <div class="homeBottom">
+   <section>
+    <div class="row heading"><h2 id="recentTitle">İlk dərsin</h2><a class="link" id="recentLink" href="#results">Hamısı<i data-i="next"></i></a></div>
+    <article class="rows" id="recent"></article>
+   </section>
+   <section>
+    <div class="row heading"><h2>Bağlantılar</h2><button id="checkHome" class="link"><i data-i="refresh"></i>Yoxla</button></div>
+    <article class="rows">
+     <a href="#setup"><span class="round"><i data-i="cloud"></i></span><span><b>Kaggle GPU</b><small id="accountName">NVIDIA T4 ×2</small></span><em id="connection">Giriş</em><i data-i="next"></i></a>
+     <a href="#setup"><span class="round"><i data-i="mic"></i></span><span><b>Müəllim profili</b><small id="datasetName">Şəxsi dataset</small></span><em id="datasetState">Əlavə et</em><i data-i="next"></i></a>
+     <button data-mode="local"><span class="round"><i data-i="monitor"></i></span><span><b>Bu kompüter</b><small id="localName">Yerli emal</small></span><em id="localState">Yoxlanılır</em><i data-i="next"></i></button>
+    </article>
+   </section>
+  </div>
+ </section>
+ <section id="studio" class="page" hidden>
+  <header><div><a href="#home" class="kicker">STUDİYA</a><h1>Yeni dərs</h1></div><button data-new class="btn"><i data-i="plus"></i>Yeni profil</button></header>
   <form id="produce">
    <div class="columns">
     <div class="stack">
@@ -78,7 +120,18 @@
      <article id="progresscard" aria-live="polite" hidden></article>
     </div>
     <article class="mix">
-     <h2><i data-i="sliders"></i>Səs və çıxış</h2>
+     <h2><i data-i="sliders"></i>Emal və çıxış</h2>
+     <div class="switch backend">
+      <label><input type="radio" name="backend" value="kaggle" checked><span>Kaggle GPU</span></label>
+      <label><input type="radio" name="backend" value="local"><span>Bu kompüter</span></label>
+     </div>
+     <div id="gpuPanel">
+      <div class="row"><label class="caption" for="cloudDataset">Şəxsi Kaggle profili</label><a class="link" href="#setup">Ayarlar</a></div>
+      <input class="url" id="cloudDataset" placeholder="istifadəçi/profil" maxlength="250" autocomplete="off" spellcheck="false">
+      <p>Ayarlarda profil seçin və ya dataset linkini daxil edin.</p>
+      <div class="infoStrip"><span class="round"><i data-i="audio"></i></span><span><b>LocalDoc</b><small>Azərbaycan dili</small></span></div>
+     </div>
+     <div id="localPanel" hidden>
      <label class="caption" for="profile">Müəllim profili</label>
      <select id="profile"></select>
      <div class="voice-strip" id="voiceStrip"><svg viewBox="0 0 290 68" preserveAspectRatio="none" id="wave" aria-hidden="true"></svg><button id="listen" type="button" aria-label="Səs nümunəsini dinlə"><i data-i="play"></i></button><span id="refstate"></span></div>
@@ -86,6 +139,7 @@
      <label for="engine" class="caption">Səs mənbəyi</label>
      <select id="engine"><option value="localdoc">LocalDoc · Azərbaycan dili</option><option value="omnivoice">OmniVoice · Çoxdilli</option><option value="voicestudio">VoiceStudio · Lokal profil</option><option value="upload">Hazır səs faylı</option><option value="original">Videonun öz səsi</option></select>
      <div id="externalVoices" hidden><label for="vs" class="caption">VoiceStudio profili</label><select id="vs"></select><button class="link" id="loadvoices" type="button">Yenilə</button></div>
+     </div>
      <div id="speedbox">
       <div class="row"><label class="caption" for="speed">Danışıq sürəti</label><output id="pace">1.00×</output></div>
       <input type="range" id="speed" min=".75" max="1.25" step=".05" value="1">
@@ -93,8 +147,9 @@
      <fieldset><legend class="caption">Çıxış formatı</legend>
       <div class="switch"><label><input type="radio" name="format" value="mp3" checked><span>MP3</span></label><label><input type="radio" name="format" value="wav"><span>WAV</span></label><label><input type="radio" name="format" value="mp4"><span>MP4</span></label></div>
      </fieldset>
+     <div id="cloudSync"><label for="cloudOffset" class="caption">Dodaq sinxronu</label><select id="cloudOffset"></select></div>
      <div id="help" aria-live="polite"></div>
-     <label class="check small"><input type="checkbox" id="permission" required>Bu materiallardan istifadə üçün icazəm var.</label>
+     <label class="check small"><input type="checkbox" id="permission" required><span id="permissionText">Bu materiallardan istifadə üçün icazəm var.</span></label>
      <button class="btn primary wide" id="generate" type="submit" disabled><i data-i="spark"></i><span>Səsləndir</span></button>
     </article>
    </div>
@@ -102,11 +157,30 @@
  </section>
 <section id="profiles" class="page" hidden><header><div><div class="kicker">MÜƏLLİM</div><h1>Profillər</h1></div><button data-new class="btn primary"><i data-i="plus"></i>Yeni profil</button></header>
 <div id="profileList" class="grid"></div></section>
-<section id="results" class="page" hidden><header><div><div class="kicker">ARXİV</div><h1>Nəticələr</h1></div><a class="btn" href="#studio"><i data-i="plus"></i>Yeni dərs</a></header><div id="jobList" class="stack"></div></section>
-<section id="setup" class="page" hidden><header><div><div class="kicker">KOMPÜTER</div><h1>Quraşdırma</h1></div><button id="refresh" class="btn">Yoxla</button></header>
-<article class="status"><h2>Yerli modullar</h2><div id="tools"></div>
+<section id="results" class="page" hidden><header><div><div class="kicker">ARXİV</div><h1>Nəticələr</h1></div><a class="btn" href="#studio"><i data-i="plus"></i>Yeni dərs</a></header><input type="search" class="url" id="filter" aria-label="Nəticələrdə axtar" placeholder="Dərsin adı, profil və ya format üzrə axtar">
+<p id="noMatch" hidden>Uyğun dərs tapılmadı.</p><div id="jobList" class="stack"></div></section>
+<section id="setup" class="page" hidden><header><div><div class="kicker">DƏRSSTUDİO</div><h1>Ayarlar</h1></div><button id="refresh" class="btn">Yoxla</button></header>
+<article class="status" id="gpuSettings">
+<h2><i data-i="cloud"></i>Kaggle GPU</h2>
+<div class="row"><div><b id="loginState">Kaggle hesabı</b><p id="quota">Giriş üçün proqramı Kaggle_Baslat.cmd ilə açın. Brauzerdə profilin saxlandığı hesaba daxil olun. “Girişi yoxla” şəxsi DərsStudio datasetlərini axtarır.</p></div>
+<button class="btn" id="checkAccount">Girişi yoxla</button></div>
+<form id="profileSettings">
+<div id="suggestions" hidden><label class="caption" for="privateProfiles">Şəxsi DərsStudio datasetləri</label>
+<select id="privateProfiles"></select></div>
+<label class="caption" for="dataset">Müəllim profilinin ünvanı</label>
+<div class="row"><input class="url" id="dataset" maxlength="250" placeholder="https://www.kaggle.com/datasets/istifadəçi/profil" spellcheck="false" autocomplete="off">
+<button class="btn primary" type="submit">Saxla</button></div>
+<p id="saved" role="status"></p>
+</form>
+<details><summary>Profili necə qoşum?</summary>
+<p>Əvvəlki <strong>DersStudio_Profil.zip</strong> paketini artıq yükləmisinizsə, <a href="https://www.kaggle.com/datasets?my=true" target="_blank" rel="noopener noreferrer">Kaggle Datasets</a> bölməsində öz datasetinizi açıb linki kopyalayın.</p>
+<p>Yeni müəllim üçün <a href="#profiles">Profillər</a> bölməsində səs və videonu qeyd edin, “Profil ZIP” seçin. Paketi Kaggle-da yalnız <b>Private</b> olaraq yükləyin. Avatar videosu üçün profilə video əlavə edin.</p></details>
+<p>Hər sifariş şəxsi Kaggle tapşırığı yaradır. Mətn, profil və nəticə hesabınızda qalır. Başlama vaxtı növbədən və GPU kvotasından asılıdır. Hesabın açarını bura yazmayın.</p>
+<button class="btn primary" data-mode="mp4"><i data-i="plus"></i>Yeni dərs</button>
+</article>
+<article class="status"><h2>Yerli modullar</h2><p>Kaggle rejimində kompüterə yalnız FFmpeg və bağlantı proqramları lazımdır.</p><div id="tools"></div>
 <p>Tam quraşdırma zamanı təxminən 4,88 GB model faylı endirilir. Əlavə çoxdilli model ilk istifadədə yüklənir.</p></article>
-<article class="instructions"><h2>İlk dərsi necə hazırlayım?</h2><ol>
+<article class="instructions"><h2>Bu kompüterdə dərsi necə hazırlayım?</h2><ol>
 <li>Windows-da proqramı bağlayıb <code>scripts&#92;AI_Qur.cmd</code> faylını açın. macOS və Linux-da layihə qovluğunda <code>bash start.sh --full</code> işlədin.</li>
 <li>Profil yaradın. Sakit otaqda 8-10 saniyəlik nitq yazın, eyni sözləri qeyd edin. MP4 üçün bir nəfərin aydın göründüyü video əlavə edin.</li>
 <li>İlk dəfə bir neçə cümlə sınayın. Tarix, düstur və ixtisarları oxunuşa uyğun yazın. MP4 üçün dodaq sinxronunu seçin.</li>
@@ -116,6 +190,15 @@
 <p>Yalnız icazəli materiallarla işləyin. LocalDoc və OmniVoice çəkiləri qeyri-kommersiya istifadəsi üçündür. Üz modellərinin ayrıca lisenziyaları var.</p></article>
 </section>
 </main>
+<dialog id="intro">
+<div class="row"><h2>Kaggle ilə ilk dərs</h2><button class="icon" id="dismiss" aria-label="Bağla"><i data-i="x"></i></button></div>
+<ol><li><b>Kaggle_Baslat.cmd</b> faylını açın və brauzerdə daxil olun.</li>
+<li><b>Ayarlar</b> bölməsində şəxsi müəllim datasetinin linkini saxlayın.</li>
+<li><b>Yeni dərs</b> seçib mətni yazın. MP4 ilə dodaq hərəkətləri sinxronlaşdırılır. WAV yalnız səsi hazırlayır.</li>
+<li><b>Nəticələr</b> bölməsində işi izləyin. Terminalı bağlasanız, sonra izləməni bərpa edə bilərsiniz.</li></ol>
+<p>Yalnız sahibinin icazə verdiyi səs və videodan istifadə edin. Paylaşarkən süni intellektlə hazırlandığını göstərin.</p>
+<a href="#setup" id="goSetup" class="btn primary wide">Kaggle ayarları</a>
+</dialog>
 <dialog id="dialog"><form id="newprofile">
 <div class="row"><h2>Yeni müəllim profili</h2><button type="button" id="close" class="icon" aria-label="Bağla"><i data-i="x"></i></button></div>
 <label class="caption" for="pname">Profil adı</label><input id="pname" placeholder="Məsələn, Fizika dərsləri" maxlength="64" required>
