@@ -1,4 +1,5 @@
 """Local test of the cloud editor and job monitor in Chromium, with no network."""
+import json
 import tempfile
 from pathlib import Path
 
@@ -34,9 +35,27 @@ def exercise(page, url):
     page.locator("#sample").click()
     expect(page.locator("#script")).to_have_value("Salam, əziz tələbələr!")
     expect(page.locator("#permission:invalid")).to_have_count(1)
-    page.locator("#permission").check()
     page.locator("#lesson").fill("Mətn sınağı")
+    page.locator("#speed").press("ArrowRight")
+    expect(page.locator("#speed")).to_have_value("1.05")
+    with page.expect_request("**/api/kaggle/notebook") as export, page.expect_download() as downloaded:
+        page.locator("#exportNotebook").click()
+    assert export.value.method == "POST"
+    body = export.value.post_data_buffer
+    for field, value in {"text": "Salam, əziz tələbələr!", "format": "mp4",
+                         "speed": "1.05", "lip_offset_ms": "-40"}.items():
+        assert f'name="{field}"\r\n\r\n{value}\r\n'.encode() in body
+    assert body.count(b'Content-Disposition: form-data;') == 4
+    assert downloaded.value.suggested_filename.endswith(".ipynb")
+    data = downloaded.value.path().read_text(encoding="utf-8")
+    notebook = json.loads(data)
+    assert notebook["nbformat"] == 4 and any(cell["cell_type"] == "code" for cell in notebook["cells"])
+    assert "teacher/private-profile" not in data and "Mətn sınağı" not in data
+    expect(page.locator("#notebookGuide ol")).to_be_visible()
+    expect(page.locator("#permission")).not_to_be_checked()
     state = page.request.get("/api/state").json()
+    assert state["jobs"] == [] and state["active"] is None
+    page.locator("#permission").check()
     key = "e" * 32
     job = dict(id=key, name="Mətn sınağı", status="running", engine="kaggle", created=1,
                progress=0, format="mp4", message="Kaggle növbəsindədir.", remote=f"teacher/dersstudio-{key}/1")
@@ -52,6 +71,9 @@ def exercise(page, url):
     page.route("**/api/jobs/" + key, lambda route: route.fulfill(json=job))
     submit(page, "/api/kaggle/jobs", "#generate")
     expect(page.locator("#progresscard")).to_contain_text("İzləməni dayandır")
+    expect(page.locator("#exportNotebook")).to_be_visible()
+    expect(page.locator("#exportNotebook")).to_be_enabled()
+    expect(page.locator("#cloudOffset")).to_have_value("-40")
     assert len(submitted) == 1
     body = submitted[0]
     assert b'teacher/private-profile' in body and b'\r\n-40\r\n' in body
@@ -82,6 +104,7 @@ def exercise(page, url):
     expect(page.locator("#cloudSync")).to_be_hidden()
     expect(page.locator("#permission")).not_to_be_checked()
     page.locator('[name="backend"][value="local"]').check()
+    expect(page.locator("#notebookPanel")).to_be_hidden()
     expect(page.locator("#localPanel")).to_be_visible()
     expect(page.locator("#cloudDataset")).to_be_hidden()
     expect(page.locator("#script")).to_have_value("Salam, əziz tələbələr!")
@@ -93,6 +116,6 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(headless=True, executable_path=chromium_path())
         try:
             exercise(browser.new_page(base_url=url), url)
-            print("Account, dataset, consent, cloud request, resume, search and 35 viewport checks OK")
+            print("Account, dataset, local notebook download, consent, cloud request, resume, search and 35 viewport checks OK")
         finally:
             browser.close()

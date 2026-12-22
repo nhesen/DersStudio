@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import cloud, external, media, video, voice, workflow
+from .notebook import build_notebook
 from .storage import Store, home, records, safe, read, write, allocate, asset_path, output_path
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
@@ -136,6 +137,16 @@ def create_app(data_dir: Path | None = None, *, on_ready=None) -> FastAPI:
     @api.post("/api/kaggle/account")
     def kaggle_account():
         return cloud.account()
+
+    @api.post("/api/kaggle/notebook")
+    def kaggle_notebook(text: str = Form(...), format: str = Form("mp4"),
+                        speed: float = Form(1), lip_offset_ms: int = Form(0)):
+        try:
+            doc = build_notebook(dict(text=text, format=format, speed=speed, lip_offset_ms=lip_offset_ms))
+        except ValueError as exc:
+            return error(str(exc))
+        return JSONResponse(doc, media_type="application/x-ipynb+json",
+                            headers={"Content-Disposition": 'attachment; filename="DersStudio_Interactive.ipynb"'})
 
     @api.post("/api/kaggle/jobs")
     def kaggle_job(dataset: str = Form(...), text: str = Form(...), name: str = Form(""),

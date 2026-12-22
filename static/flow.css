@@ -99,6 +99,12 @@ dialog::backdrop{background:#11264855;backdrop-filter:blur(4px)}
 #produce[data-mode=kaggle] .backend{margin-bottom:12px}
 #produce[data-mode=kaggle] .mix fieldset{margin:10px 0 0}
 #produce[data-mode=kaggle] .small{margin:12px 0}
+#exportNotebook{margin-top:10px;background:var(--light);border-color:transparent;color:var(--green)}
+#exportNotebook:hover{background:#dcecff}
+#notebookNote{margin:7px 0;font-size:12px}
+#notebookGuide{margin:0;overflow-wrap:anywhere}
+#notebookGuide ol{margin:8px 0 0;padding-left:18px}
+#notebookGuide li+li{margin-top:6px}
 #gpuSettings{margin-bottom:22px;overflow-wrap:anywhere}
 #gpuSettings .row p{margin:4px 0}
 #gpuSettings .btn[data-mode]{margin-top:18px}

@@ -104,7 +104,7 @@ def prepare(base: Path, video: bool):
         return result.stdout.strip() if capture else None
 
     if not shutil.which("nvidia-smi") or not run("nvidia-smi", "-L", capture=True):
-        raise RuntimeError("GPU ayrılmayıb. Kaggle kvotasını yoxlayın.")
+        raise RuntimeError("GPU ayrılmayıb. Settings → Accelerator → GPU seçin və kvotanı yoxlayın.")
     missing = {("ffmpeg" if tool == "ffprobe" else tool)
                for tool in ("git", "curl", "ffmpeg", "ffprobe") if not shutil.which(tool)}
 
@@ -130,8 +130,9 @@ def prepare(base: Path, video: bool):
     if not uv:
         run(sys.executable, "-m", "pip", "install", "-q", "--target", base / "installer", "uv==0.12.13")
         uv = base / "installer/bin/uv"
-    run(uv, "venv", "--managed-python", "--python", "3.12", "--seed", root / ".venv", cwd=root)
     python = root / ".venv/bin/python"
+    if not python.is_file():
+        run(uv, "venv", "--managed-python", "--python", "3.12", "--seed", root / ".venv", cwd=root)
     # bootstrap verifies PyTorch with a CUDA tensor and, for video, runs an
     # ONNX convolution with CPU fallback disabled before enabling FaceFusion.
     run(python, "-u", "scripts/bootstrap.py", "--full" if video else "--voice", "--cuda", "--setup-only", cwd=root)
@@ -179,6 +180,29 @@ if movie:
 """
 
 
+def render_prepared(request, profile, prepared, destination):
+    """Run and validate one lesson, reusing only the installed environment."""
+    root, python, env = prepared
+    video = request["format"] == "mp4"
+    print("Dərs hazırlanır.", flush=True)
+    result = subprocess.run([python, "-u", "-c", WORKER], cwd=root, env=env, capture_output=True,
+                            input=json.dumps({**request, "folder": str(profile)}).encode())
+    path = profile / ("result." + request["format"])
+    if result.returncode or not path.is_file():
+        raise RuntimeError("Emal alınmadı. Səs nümunəsini, videonu və GPU yaddaşını yoxlayın.")
+    maps = ["-map", "0:a:0"] + (["-map", "0:v:0"] if video else [])
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-i", path, *maps, "-f", "null", "-"],
+                   cwd=profile, env=env, check=True, capture_output=True)
+    with destination.open("xb") as out:
+        try:
+            with path.open("rb") as stream:
+                shutil.copyfileobj(stream, out)
+        except BaseException:
+            destination.unlink(missing_ok=True)
+            raise
+    print("Nəticə hazırdır.", flush=True)
+
+
 def run_job(request, source=Path("/kaggle/input"), output=Path("/kaggle/working")):
     validate(request)
     video = request["format"] == "mp4"
@@ -187,28 +211,10 @@ def run_job(request, source=Path("/kaggle/input"), output=Path("/kaggle/working"
         profile = base / "profile"
         stage_profile(source, profile, video)
         print("Profil yoxlanıldı. CUDA və modellər hazırlanır.", flush=True)
-        root, python, env = prepare(base, video)
-        print("Dərs hazırlanır.", flush=True)
-        result = subprocess.run([python, "-u", "-c", WORKER], cwd=root, env=env, capture_output=True,
-                                input=json.dumps({**request, "folder": str(profile)}).encode())
-        path = profile / ("result." + request["format"])
-        if result.returncode or not path.is_file():
-            raise RuntimeError("Emal alınmadı. Səs nümunəsini, videonu və GPU yaddaşını yoxlayın.")
-        maps = ["-map", "0:a:0"] + (["-map", "0:v:0"] if video else [])
-        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-i", path, *maps, "-f", "null", "-"],
-                       cwd=base, env=env, check=True, capture_output=True)
-        destination = output / path.name
-        with destination.open("xb") as out:
-            try:
-                with path.open("rb") as stream:
-                    shutil.copyfileobj(stream, out)
-            except BaseException:
-                destination.unlink(missing_ok=True)
-                raise
-    print("Nəticə hazırdır.", flush=True)
+        render_prepared(request, profile, prepare(base, video), output / ("result." + request["format"]))
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and REQUEST is not None:
     try:
         run_job(REQUEST)
     except (RuntimeError, ValueError) as exc:

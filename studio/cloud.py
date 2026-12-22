@@ -134,7 +134,8 @@ def _run(store, folder, job, dataset, request):
                 break
             if status not in {"queued", "running"}:
                 raise KaggleError("Kaggle işi dayandı. Kaggle-da Logs bölməsini, profil fayllarını və GPU kvotasını yoxlayın.")
-            msg = "Kaggle növbəsindədir." if status == "queued" else "Kaggle-da quraşdırma və emal gedir."
+            msg = ("Kaggle növbəsindədir. Emal hələ başlamayıb. Eyni işi təkrar göndərməyin."
+                   if status == "queued" else "Kaggle-da quraşdırma və emal gedir.")
             if job["message"] != msg:
                 update(msg)
             store.stop.wait(POLL_SECONDS)

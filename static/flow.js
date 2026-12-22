@@ -20,10 +20,10 @@ function datasetFrom(value) {
   const m = value.trim().match(/^(?:https:\/\/(?:www\.)?kaggle\.com\/datasets\/)?([a-z0-9][a-z0-9_-]{0,49}\/[a-z0-9][a-z0-9_-]{0,99})\/?$/i);
   return m ? m[1].toLowerCase() : '';
 }
-function setDataset(ref) {
+function setDataset(ref, resetOffset = true) {
   $('dataset').value = $('cloudDataset').value = ref;
   $('permission').checked = false;
-  $('cloudOffset').value = '0';
+  if (resetOffset) $('cloudOffset').value = '0';
   if (ref !== saved('dataset')) save('dataset',ref);
   connections();
 }
@@ -105,6 +105,7 @@ $('contrast').onclick = () => {
 };
 function selectBackend(mode, fmt) {
   const cloud = mode === 'kaggle';
+  show('notebookPanel',cloud);
   const previous = $('produce').dataset.mode;
   if (previous !== mode) {
     if (previous === 'kaggle') cloudFormat = format();
@@ -160,6 +161,40 @@ function dashboard() {
     listRow('data-mode="mp4"','blue','Video hazırla','Avatar və dodaq sinxronu','03');
   connections();
 }
+function cloudInputs() {
+  const body = new FormData();
+  for (const [key,value] of Object.entries({text:$('script').value, speed:$('speed').value,
+    format:format(), lip_offset_ms:format() === 'mp4' ? $('cloudOffset').value : 0})) body.append(key,value);
+  return body;
+}
+$('exportNotebook').onclick = async () => {
+  const button = $('exportNotebook');
+  if (!cloudMode() || button.disabled) return;
+  if (!$('script').value.trim()) {
+    $('script').focus();
+    return toast('Dərs mətnini daxil edin.');
+  }
+  if (!state.token) return toast('DərsStudio ilə bağlantını yoxlayın.');
+  button.disabled = true;
+  try {
+    const r = await fetch('/api/kaggle/notebook', {
+      method:'POST', headers:{'X-Ders-Token':state.token}, body:cloudInputs()
+    });
+    if (!r.ok) {
+      const error = await r.json().catch(() => null);
+      return toast(error?.detail || 'Notebook hazırlamaq alınmadı.');
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await r.blob());
+    link.download = 'DersStudio_Interactive.ipynb';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href),60000);
+    $('notebookGuide').open = true;
+    toast('Notebook hazırdır. Kaggle-da eyni dərsi iki dəfə başlatmayın.');
+  } catch {
+    toast('Notebook endirilmədi. DərsStudio ilə bağlantını yoxlayın.');
+  } finally { button.disabled = false; }
+};
 async function submitCloud() {
   const dataset = datasetFrom($('cloudDataset').value);
   if (!dataset) {
@@ -167,16 +202,16 @@ async function submitCloud() {
     return toast('Şəxsi Kaggle datasetinin linkini daxil edin.');
   }
   if (!$('script').value.trim()) return toast('Dərs mətnini daxil edin.');
-  const body = new FormData();
-  for (const [key,value] of Object.entries({name:$('lesson').value, text:$('script').value,
-    dataset, speed:$('speed').value, format:format(), consent:$('permission').checked,
-    lip_offset_ms:format() === 'mp4' ? $('cloudOffset').value : 0})) body.append(key,value);
+  const body = cloudInputs();
+  body.append('name',$('lesson').value);
+  body.append('dataset',dataset);
+  body.append('consent',$('permission').checked);
   submitting = true;
   controls();
   try {
     const job = await api('kaggle/jobs','POST',body);
     state.active = activeView = job.id;
-    setDataset(dataset);
+    setDataset(dataset,false);
     if (await refresh()) $('progresscard').scrollIntoView({behavior:'smooth',block:'center'});
   } catch (err) {
     toast(err.message);

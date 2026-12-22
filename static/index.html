@@ -151,6 +151,19 @@
      <div id="help" aria-live="polite"></div>
      <label class="check small"><input type="checkbox" id="permission" required><span id="permissionText">Bu materiallardan istifadə üçün icazəm var.</span></label>
      <button class="btn primary wide" id="generate" type="submit" disabled><i data-i="spark"></i><span>Səsləndir</span></button>
+     <div id="notebookPanel" hidden>
+      <button class="btn wide" id="exportNotebook" type="button" aria-describedby="notebookNote"><i data-i="download"></i><span>Notebook endir</span></button>
+      <p id="notebookNote">Mətn və ayarlar kompüterdə .ipynb faylına yazılır. Yeni GPU işi başlamır.</p>
+      <details id="notebookGuide">
+       <summary>Kaggle-da necə işlədim?</summary>
+       <ol>
+        <li>Əvvəlki iş növbədədirsə və ya işləyirsə, eyni dərsi iki dəfə başlatmayın. Keçid üçün əvvəlcə həmin işi Kaggle-da dayandırın.</li>
+        <li>Yeni <b>Private</b> notebook açın. <b>File → Import Notebook</b> ilə faylı seçin.</li>
+        <li><b>Add Input</b> ilə şəxsi müəllim datasetini qoşun. <b>Settings</b> bölməsində GPU və interneti aktiv edin.</li>
+        <li>Səs və görüntüdən istifadəyə icazəniz varsa, redaktorda <b>Run All</b> seçin. Bu sınaq üçün <b>Save Version</b> lazım deyil.</li>
+       </ol>
+      </details>
+     </div>
     </article>
    </div>
   </form>

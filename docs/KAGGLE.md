@@ -10,6 +10,17 @@ DərsStudio brauzerdə öz kompüterinizdə açılır. Hər dərs üçün hesab�
 4. **Yeni dərs** açın. **Kaggle GPU** rejimində bir-iki cümlə yazın. **Nümunə** düyməsi “Salam, əziz tələbələr!” yazır. Əvvəl səsi dinləmək üçün **WAV**, video üçün **MP4** seçin. Sürət və dodaq sinxronunu istəyə görə dəyişin, icazəni təsdiqləyin və hazırlama düyməsinə basın.
 5. **Nəticələr** bölməsində növbəni və emalı izləyin. Fayl endiriləndən sonra onu dinləyə, izləyə və saxlaya bilərsiniz. Eyni profillə növbəti sınaq üçün mətni dəyişin.
 
+## İş növbədə qalırsa
+
+**Queued** görünəndə Kaggle hələ işi başlatmayıb. Mətni qısaltmaq bu gözləmə müddətini dəyişmir. **Running** görünürsə, cari işi izləyin. **Complete** görünürsə, **Nəticələr** bölməsini yoxlayın.
+
+Eyni sessiyada bir neçə mətn sınamaq üçün studiyada **Notebook endir** seçin. Bu düymə redaktordakı hazırkı mətni, sürəti, formatı və dodaq vaxtını `.ipynb` faylına yazır. Müəllimin səsi, videosu, dataset ünvanı və hesab açarı fayla daxil edilmir. Endirmə yeni GPU işi başlatmır.
+
+1. Əvvəlki işi davam etdirmək istəmirsinizsə, Kaggle-da **View Active Events** bölməsində həmin işin adını yoxlayıb **⋮ → Stop Session** seçin. İşin dayandığını təsdiqləyin. Eyni dərsi paralel başlatmayın.
+2. [Yeni notebook](https://www.kaggle.com/code/new) açın, **Private** saxlayın və **File → Import Notebook** ilə endirdiyiniz faylı seçin. **Add Input** ilə öz hesabınızdakı şəxsi DərsStudio profilini qoşun. Bu rejimdə məxfiliyi özünüz yoxlayın.
+3. **Settings → Accelerator → GPU T4 x2** seçin, interneti aktiv edin. Səs və görüntü sahibinin icazəsi ilə redaktorda **Run All** seçin. **Save & Run All** ayrıca iş başladır. İnteraktiv rejimdə də boş GPU və kvota tələb olunur.
+4. Hazır faylı sessiyanı bağlamazdan əvvəl **Output → /kaggle/working** bölməsindən endirin. İnteraktiv nəticə masaüstünə avtomatik köçürülmür. Yeni mətn üçün son xanada **METN** dəyərini dəyişib **Shift + Enter** basın. Eyni sessiyada quraşdırılmış modullar yenidən istifadə olunur. WAV-dan MP4-ə ilk keçiddə video modulu da qurulur.
+
 ## Müəllim profili
 
 Əvvəlki **DersStudio_Profil.zip** şəxsi dataset kimi hesabınızdadırsa, həmin dataset kifayətdir. Başqa müəllim üçün **Profillər → Yeni profil** açın. Təmiz səs nümunəsini, dəqiq transkripti və video istəyirsinizsə aydın üz videosunu əlavə edin. Yadda saxlayıb **Profil ZIP** seçin. Arxivi yalnız sahibinin icazəsi ilə [Kaggle Datasets](https://www.kaggle.com/datasets) bölməsində **Private** olaraq öz hesabınıza yükləyin. ZIP-i açılmış halda da yükləyə bilərsiniz. Hər datasetdə bir profil saxlayın.
