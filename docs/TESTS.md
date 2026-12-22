@@ -21,6 +21,8 @@ Linux və macOS üçün
 
 Testlər real FFmpeg ilə səs və video yaradır. Profilin saxlanması, eyni qovluqda ikinci nüsxənin başladılması, zədələnmiş qeydlər, işin ləğvi, əvvəlki səsləndirmədən MP4 hazırlanması və faylların silinməsi yoxlanılır. Geniş ekranlı videonun nisbəti və son kadr ayrıca yoxlanılır. Neyron modelləri və VoiceStudio cavabları bu testlərdə təqlid edilir. Quraşdırma testləri yarımçıq yükləmələri və CUDA yoxlaması uğursuz olduqda əvvəlki üz emalı seçiminin saxlanmasını əhatə edir. Bu testlər üçün GPU lazım deyil.
 
+Linux-da CUDA sürücüsünün şəbəkə filtri tətbiq edilməzdən əvvəl başladılması və 304 xətasının idarə olunması təqlid edilir. `libseccomp` varsa, ayrıca prosesdə filtrin əvvəlcədən yaradılmış axına da tətbiq edildiyi yoxlanılır. Canlı sessiya sınaqları quraşdırma addımlarını, fayl üzrə irəliləyişi və gizli məlumatların xəta mesajından çıxarılmasını yoxlayır.
+
 Dodaq sinxronu testləri 16 kHz mono səsdən hazırlanmış bütöv və hissələrə bölünmüş girişləri nümunə-nümunə müqayisə edir. Son kadrlarda kifayət qədər səs məlumatının olması, bir kadr irəli və geri düzəliş, səssiz sonluq və yanlış dəyərlərin rədd edilməsi yoxlanılır.
 
 ## Brauzer sınağı

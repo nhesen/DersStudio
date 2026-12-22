@@ -13,7 +13,7 @@ import wave
 import zipfile
 
 REQUEST = None  # DERS_REQUEST
-REVISION = "f59d4a47bf1364dc9e17dd713f85f037f1183d37"
+REVISION = "c8b4c1097433c73dfd211d830742552828b262ab"
 MANIFEST = "DersStudio_Profil.json"
 VOICE = "DersStudio_Ses.wav"
 AVATAR = "DersStudio_Avatar.mp4"
@@ -89,6 +89,88 @@ def stage_profile(source: Path, folder: Path, video: bool):
         raise ValueError("Səs nümunəsi 3–15 saniyəlik PCM WAV olmalıdır.") from None
 
 
+SETUP_STAGES = {
+    "core": "Əsas Python paketləri",
+    "torch": "PyTorch və CUDA paketləri",
+    "voice": "OmniVoice səs modulu",
+    "voice_cuda": "Səs üçün CUDA sınağı",
+    "face_download": "FaceFusion arxivi",
+    "face_packages": "FaceFusion paketləri",
+    "face_cli": "FaceFusion-un işə salınması",
+    "face_cuda": "FaceFusion üçün ONNX və CUDA sınağı",
+    "voice_weights": "LocalDoc model faylları",
+    "face_weights": "FaceFusion model faylları",
+    "ready": "Quraşdırma tamamlandı",
+}
+SETUP_TIPS = {
+    "missing_lib": "Tələb olunan kitabxana yüklənmədi. DərsStudio-nu yeniləyib yeni sessiyada sınayın.",
+    "cuda": "GPU sınağı alınmadı. Kaggle-da GPU T4 x2 seçib yeni sessiyaya qoşulun.",
+    "cuda304": "CUDA 304 xətası baş verdi. DərsStudio-nu yeniləyib MP4-ü yenidən sınayın. "
+               "Bu arada səsi WAV formatında hazırlaya bilərsiniz.",
+    "disk": "Kaggle-da boş disk yeri çatmır. Fayllarınızı endirib yeni sessiya açın.",
+    "network": "Fayl endirilmədi. Kaggle-da interneti yoxlayıb yenidən sınayın.",
+    "pip": "Python paketlərinin uyğun versiyaları tapılmadı. DərsStudio-nu yeniləyin.",
+    "unknown": "Bu mərhələnin adını xəta ilə birlikdə bildirin.",
+}
+
+
+class SetupError(RuntimeError):
+    def __init__(self, stage, reason):
+        self.stage = stage if stage in SETUP_STAGES else "install"
+        self.reason = reason if reason in SETUP_TIPS else "unknown"
+        message = "Quraşdırma dayandı"
+        if self.stage in SETUP_STAGES:
+            message += " • " + SETUP_STAGES[self.stage]
+        tip = SETUP_TIPS[self.reason]
+        if self.stage == "face_cuda" and self.reason == "cuda":
+            tip = "DərsStudio-nu yeniləyib GPU T4 x2 ilə MP4-ü yenidən sınayın. Səsi ayrıca WAV kimi hazırlaya bilərsiniz."
+        super().__init__(message + ". " + tip)
+
+
+def _setup_reason(line):
+    text = line.casefold()
+    for reason, clues in (
+        ("disk", ("no space left", "disk quota exceeded", "diskdə yer çatmır")),
+        ("missing_lib", ("cannot open shared object", "undefined symbol", "no module named", "importerror:")),
+        ("cuda304", ("cuda failure 304", "cuda error 304", "cuda driver initialization failed (304)")),
+        ("cuda", ("ders_cuda_failed", "cuda error", "cuda sınağından keçmədi",
+                  "no nvidia driver")),
+        ("network", ("timed out", "connection failed", "connection refused", "name resolution",
+                     "network is unreachable", "http error", "urlopen error", "tam endirilmədi")),
+        ("pip", ("could not find a version", "no matching distribution", "resolutionimpossible")),
+    ):
+        if any(clue in text for clue in clues):
+            return reason
+    return "unknown"
+
+
+def _run_installer(args, root, env):
+    """Relay only known stages and bounded counters. Logs may include signed URLs."""
+    stage, reason, counter = "install", "unknown", None
+    with subprocess.Popen(args, cwd=root, env={**env, "DERS_SETUP_EVENTS": "1"},
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, encoding="utf-8", errors="replace") as proc:
+        for raw in proc.stdout:
+            line = raw.strip()
+            key = line.removeprefix("DERS:stage:")
+            if key != line and key in SETUP_STAGES:
+                stage, reason, counter = key, "unknown", None
+                print("DERS:stage:" + stage, flush=True)
+            elif stage in ("voice_weights", "face_weights") and (
+                    match := re.match(r"Model ([1-9][0-9]?)/([1-9][0-9]?) • ", line)):
+                if int(match[1]) <= int(match[2]):
+                    counter = f"{match[1]}/{match[2]}"
+                    print(f"DERS:model:{stage}:{counter}", flush=True)
+            elif counter and re.fullmatch(r"(?:100|[1-9]?[0-9])%", line):
+                print(f"DERS:model:{stage}:{counter}:{line}", flush=True)
+            elif reason == "unknown" or stage == "face_cuda":
+                clue = _setup_reason(line)
+                if reason == "unknown" or clue == "cuda304":
+                    reason = clue
+        if proc.wait():
+            raise SetupError(stage, reason)
+
+
 def prepare(base: Path, video: bool):
     """Use the same pinned, isolated CUDA environments as the desktop installer."""
     root = base / "DersStudio"
@@ -100,7 +182,7 @@ def prepare(base: Path, video: bool):
                UV_PYTHON_INSTALL_DIR=str(base / "python"), UV_CACHE_DIR=str(base / "cache"))
 
     def run(*args, cwd=base, capture=False):
-        result = subprocess.run(args, cwd=cwd, env=env, check=True, text=True, capture_output=capture)
+        result = subprocess.run(args, cwd=cwd, env=env, check=True, text=True, capture_output=True)
         return result.stdout.strip() if capture else None
 
     if not shutil.which("nvidia-smi") or not run("nvidia-smi", "-L", capture=True):
@@ -135,7 +217,8 @@ def prepare(base: Path, video: bool):
         run(uv, "venv", "--managed-python", "--python", "3.12", "--seed", root / ".venv", cwd=root)
     # bootstrap verifies PyTorch with a CUDA tensor and, for video, runs an
     # ONNX convolution with CPU fallback disabled before enabling FaceFusion.
-    run(python, "-u", "scripts/bootstrap.py", "--full" if video else "--voice", "--cuda", "--setup-only", cwd=root)
+    _run_installer((python, "-u", "scripts/bootstrap.py", "--full" if video else "--voice",
+                    "--cuda", "--setup-only"), root, env)
     env["HF_HUB_OFFLINE"] = "1"
     return root, python, env
 

@@ -5,6 +5,7 @@ import json
 import shutil
 from tempfile import TemporaryDirectory
 from pathlib import Path
+from types import SimpleNamespace
 import threading
 import time
 import unittest
@@ -173,6 +174,30 @@ class LiveTests(IsolatedClient):
         self.connect()
         self.assertFalse(self.state()["live"]["connected"])
         self.assertEqual(len(self.state()["jobs"]), 2)
+
+    def test_setup_progress_and_error_allowlist(self):
+        self.connect_live()
+        updates = []
+        def run(code, report, stopped):
+            for line in ("DERS:stage:voice_weights", "DERS:model:voice_weights:1/8",
+                         "DERS:model:voice_weights:1/8:47%", "DERS:model:voice_weights:1/8:101%",
+                         "DERS:stage:" + TOKEN, "DERS:model:face_weights:99/26",
+                         "DERS:error:install:face_cuda:cuda"):
+                report(line)
+        self.session.execute.side_effect = run
+        store = SimpleNamespace(live=self.session, stop=threading.Event())
+        with self.assertRaisesRegex(live.LiveError, "ONNX.*GPU T4.*WAV"):
+            live.render(store, {"id": "1" * 32}, dict(format="wav", text="Salam", speed=1, lip_offset_ms=0),
+                        None, updates.append)
+        self.assertEqual(len(updates), 3)
+        self.assertIn("LocalDoc", updates[0])
+        self.assertIn("1/8", updates[1])
+        self.assertIn("1/8 • 47%", updates[2])
+        self.session.execute.side_effect = lambda code, report, stopped: report("DERS:error:install:face_cuda:cuda304")
+        self.assertRegex(self.job(format="mp4")["message"], "CUDA 304.*yeniləyib.*WAV")
+        self.session.execute.side_effect = lambda code, report, stopped: report("DERS:error:install:face_cli:" + TOKEN)
+        self.assertEqual(self.job()["message"], live._ERRORS["DERS:error:install"])
+        self.session.download.assert_not_called()
 
     def test_error_does_not_resubmit_or_disclose(self):
         self.connect_live()

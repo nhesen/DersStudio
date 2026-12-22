@@ -97,6 +97,9 @@ def exercise_live(page, state):
     expect(page.locator("#progresscard")).to_contain_text("İzləməni dayandır")
     expect(page.locator("#progresscard progress:indeterminate")).to_have_count(1)
     expect(page.locator("#progresscard")).not_to_contain_text("0%")
+    job.update(message="LocalDoc model faylları • 3/8 • 47%")
+    expect(page.locator("#progresscard")).to_contain_text("3/8 • 47%", timeout=7000)
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
     expect(page.locator("#liveDisconnect")).to_be_disabled()
     submit(page, "/api/jobs/" + key + "/cancel", "#progresscard [data-stop]")
     expect(page.locator("#progresscard")).to_contain_text("İzləmə dayandı.", timeout=7000)

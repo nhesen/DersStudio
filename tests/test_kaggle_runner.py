@@ -101,7 +101,8 @@ class KaggleRunnerTests(TestCase):
 
     @patch.object(runner.shutil, "which", side_effect=lambda x: x)
     @patch.object(runner.subprocess, "run")
-    def test_isolated_pinned_setup_selects_cuda(self, run, _):
+    @patch.object(runner, "_run_installer")
+    def test_isolated_pinned_setup_selects_cuda(self, install, run, _):
         def fake(args, **kwargs):
             text = runner.REVISION if "rev-parse" in args else "V libx264 ... A aac ..."
             return subprocess.CompletedProcess(args, 0, text)
@@ -114,7 +115,50 @@ class KaggleRunnerTests(TestCase):
             self.assertNotIn("PYTHONPATH", env)
             self.assertEqual(env["HF_HUB_OFFLINE"], "1")
             self.assertEqual(python, root / ".venv/bin/python")
-            self.assertEqual(run.call_args.args[0][3:], ("--full" if movie else "--voice", "--cuda", "--setup-only"))
+            self.assertEqual(install.call_args.args[0][3:], ("--full" if movie else "--voice", "--cuda", "--setup-only"))
+
+    def test_installer_filters_subprocess_and_resets_reason_between_stages(self):
+        script = """
+import os, sys
+assert os.environ['DERS_SETUP_EVENTS'] == '1'
+print('DERS:stage:core')
+print('connection refused')
+print('DERS:stage:voice_weights')
+print('Model 1/8 • private_file • 3.5 MB')
+print('   47% ')
+print('   101% ')
+print('   90% • private_file')
+print('DERS:stage:private-diagnostic')
+print('DERS:done:500')
+print('DERS:error:profile')
+print('Model 99/8 • ignored')
+print('DERS:stage:face_weights')
+print('Model 2/26 • private_file • 1 MB')
+print('private-diagnostic: No space left on device', file=sys.stderr)
+sys.exit(1)
+"""
+        with contextlib.redirect_stdout(io.StringIO()) as log, self.assertRaises(runner.SetupError) as caught:
+            runner._run_installer([sys.executable, "-u", "-c", script], self.root, dict(os.environ))
+        self.assertEqual(log.getvalue().splitlines(), [
+            "DERS:stage:core", "DERS:stage:voice_weights", "DERS:model:voice_weights:1/8",
+            "DERS:model:voice_weights:1/8:47%",
+            "DERS:stage:face_weights", "DERS:model:face_weights:2/26",
+        ])
+        self.assertEqual(caught.exception.stage, "face_weights")
+        self.assertEqual(caught.exception.reason, "disk")
+        self.assertNotIn("private", str(caught.exception))
+
+    def test_known_setup_errors(self):
+        for log, reason in [
+            ("DERS_CUDA_FAILED RuntimeError", "cuda"),
+            ("DERS_CUDA_FAILED CUDA driver initialization failed (304)", "cuda304"),
+            ("libGL.so.1: cannot open shared object file", "missing_lib"),
+            ("ERROR: No matching distribution found", "pip"),
+            ("Xəta • fayl tam endirilmədi.", "network"),
+            ("Unknown failure", "unknown"),
+        ]:
+            with self.subTest(log=log):
+                self.assertEqual(runner._setup_reason(log), reason)
 
     def local_job(self, fmt, device):
         self.unpacked()

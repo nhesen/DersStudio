@@ -15,6 +15,12 @@ DərsStudio [Kaggle Jupyter Server](https://www.kaggle.com/docs/notebooks) vasit
 
 **İzləməni dayandır** yalnız kompüterdə izləməni saxlayır. Canlı işi yenidən izləmək olmur. Bağlantı kəsilərsə, dərsi yenidən göndərməzdən əvvəl notebookun **Output** bölməsində `DersStudio_…` faylını yoxlayın. **Bağlantını kəs** düyməsi Kaggle GPU sessiyasını bağlamır. İşiniz bitəndə Kaggle-da **Stop Session** seçin.
 
+### Quraşdırma dayananda
+
+İlk dərsdə canlı sessiya kartında cari addımı izləyin. Məsələn, **LocalDoc model faylları • 3/8 • 47%** üçüncü faylın 47 faizinin endirildiyini göstərir. Ümumi video emalının müddəti ayrıca dəyişir. Xəta baş verərsə, dəstək üçün yalnız kartdakı xəta mətnini paylaşın.
+
+**FaceFusion üçün ONNX və CUDA sınağı** zamanı **CUDA 304** görsəniz, DərsStudio-nun son versiyasını açın və eyni şəxsi notebooka yenidən qoşulun. Yenilənmiş proqram Linux-da NVIDIA sürücüsünü üz emalının şəbəkə məhdudiyyətindən əvvəl işə salır. Həm quraşdırma, həm video emalı zamanı ONNX sınağı GPU-da keçməlidir. Bu addım yenə alınmasa, səsi yoxlamaq üçün **WAV** seçə bilərsiniz. WAV üçün FaceFusion tələb olunmur.
+
 ## Yeni iş
 
 DərsStudio hər dərs üçün hesabınızda ayrıca şəxsi Kaggle işi yaradır. Bu rejimdə açıq notebook tələb olunmur. Növbədə gözləmək və hər yeni iş üçün modelləri yenidən yükləmək lazım gələ bilər.
@@ -57,6 +63,6 @@ Mətnləri DərsStudio-dan göndərmək üçün yuxarıdakı **Canlı sessiya** 
 
 ## Emalın quruluşu
 
-[Şəxsi skript](../studio/kaggle_runner.py) müvəqqəti qovluqda [sabit mühərrik versiyasını](https://github.com/nhesen/DersStudio/tree/f59d4a47bf1364dc9e17dd713f85f037f1183d37) götürür. Python 3.12 mühitində səs üçün PyTorch CUDA, video üçün əlavə ONNX CUDA yoxlaması aparılır. DərsStudio yalnız `result.wav` və ya `result.mp4` faylını arxivə qəbul edir. Masaüstündə media FFmpeg ilə yoxlanır. Hazırkı işin icra müddəti üçün Kaggle-a 7200 saniyəlik limit ötürülür.
+[Şəxsi skript](../studio/kaggle_runner.py) müvəqqəti qovluqda [sabit mühərrik versiyasını](https://github.com/nhesen/DersStudio/tree/c8b4c1097433c73dfd211d830742552828b262ab) götürür. Python 3.12 mühitində səs üçün PyTorch CUDA, video üçün əlavə ONNX CUDA yoxlaması aparılır. DərsStudio yalnız `result.wav` və ya `result.mp4` faylını arxivə qəbul edir. Masaüstündə media FFmpeg ilə yoxlanır. Hazırkı işin icra müddəti üçün Kaggle-a 7200 saniyəlik limit ötürülür.
 
 [Lokal testlər](TESTS.md) real GPU kvotası işlətmir. Səs oxşarlığını və dodaq sinxronunu təsdiqləmək üçün şəxsi hesabda qısa nümunəni izləyin. İstifadə şərtləri üçün [README](../README.md) faylına baxın.

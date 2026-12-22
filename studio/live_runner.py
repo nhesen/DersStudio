@@ -32,6 +32,8 @@ def _ders_live(request, job_id):
         size = path.stat().st_size
     except FileExistsError:
         print("DERS:error:render", flush=True)
+    except SetupError as exc:
+        print(f"DERS:error:install:{exc.stage}:{exc.reason}", flush=True)
     except Exception:
         print("DERS:error:" + phase, flush=True)
     else:

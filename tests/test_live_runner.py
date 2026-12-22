@@ -1,12 +1,12 @@
 """Run complete generated cells in one namespace with synthetic profile data."""
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from studio import kaggle_runner as runner
 from studio.live_runner import lesson_code
@@ -28,6 +28,24 @@ class LiveRunnerTests(TestCase):
                             speed=1.1, lip_offset_ms=-40, token="NEVER-INCLUDE")
         self.enterContext(patch("shutil.which", return_value="fake"))
         self.enterContext(patch("subprocess.run", side_effect=self.command))
+        self.enterContext(patch("subprocess.Popen", self.install))
+
+    @contextmanager
+    def install(self, args, **kwargs):
+        self.installs.append(args[3])
+        self.assertEqual(kwargs["env"]["DERS_SETUP_EVENTS"], "1")
+        if self.broken == "install":
+            raise OSError("private-diagnostic")
+        proc = Mock(stdout=StringIO(""))
+        proc.wait.return_value = 0
+        if self.broken == "library":
+            proc.stdout = StringIO("DERS:stage:face_cli\nImportError: private-diagnostic\n")
+            proc.wait.return_value = 1
+        if self.broken == "cuda304":
+            proc.stdout = StringIO("DERS:stage:face_cuda\ncudaSetDevice() CUDA failure 304: OS call failed\n"
+                                   "DERS_CUDA_FAILED InvalidArgument\n")
+            proc.wait.return_value = 1
+        yield proc
 
     def command(self, args, **kwargs):
         stdout = ""
@@ -37,10 +55,6 @@ class LiveRunnerTests(TestCase):
             stdout = runner.REVISION
         elif "-encoders" in args:
             stdout = "A aac V libx264"
-        elif "scripts/bootstrap.py" in args:
-            self.installs.append(args[3])
-            if self.broken == "install":
-                raise OSError("private-diagnostic")
         elif "-c" in args:
             data = json.loads(kwargs["input"])
             self.renders.append(data)
@@ -90,6 +104,10 @@ class LiveRunnerTests(TestCase):
     def test_redacted_errors_and_retry(self):
         self.assertEqual(self.run_cell(), ["DERS:start", "DERS:error:profile"])
         self.profile()
+        self.broken = "library"
+        self.assertEqual(self.run_cell()[-2:], ["DERS:stage:face_cli", "DERS:error:install:face_cli:missing_lib"])
+        self.broken = "cuda304"
+        self.assertEqual(self.run_cell()[-2:], ["DERS:stage:face_cuda", "DERS:error:install:face_cuda:cuda304"])
         for failure in ("gpu", "install", "render"):
             self.broken = failure
             self.assertEqual(self.run_cell()[-1], "DERS:error:" + failure)
