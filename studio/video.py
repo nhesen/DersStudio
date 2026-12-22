@@ -46,6 +46,10 @@ def ffmpeg_ready() -> bool:
     return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
 
+def _low_vram() -> bool:
+    return os.getenv("DERS_LOW_VRAM") == "1"
+
+
 def face_cuda() -> bool:
     # An external Python is independent of the bundled installation.
     custom = os.environ.get("DERS_FACE_PYTHON")
@@ -92,6 +96,23 @@ def _check(cancelled: Cancelled) -> None:
         raise RuntimeError("Video hazırlanması dayandırıldı.")
 
 
+def _check_gpu_log(data: bytes) -> None:
+    # ONNX Runtime can retry on CPU and return success after an allocation error.
+    data = data.lower()
+    if any(error in data for error in (
+        b"out of memory", b"cuda_error_out_of_memory", b"cudaerrormemoryallocation",
+        b"failed to allocate memory for requested buffer", b"cudnn_status_alloc_failed",
+        b"cublas_status_alloc_failed",
+    )):
+        raise RuntimeError("FaceFusion üçün videokartın yaddaşı (VRAM) çatmadı. "
+                           "GPU istifadə edən proqramları bağlayıb daha kiçik video ilə sınayın.")
+    if (b"falling back to" in data and b"cpuexecutionprovider" in data) or (
+        b"failed to create cudaexecutionprovider" in data
+    ):
+        raise RuntimeError("FaceFusion CUDA ilə işləyə bilmədi. CPU-ya keçid dayandırıldı. "
+                           "NVIDIA sürücüsünü və CUDA quraşdırmasını yoxlayın.")
+
+
 def _run(
     command: list[str], *, folder: Path, cancelled: Cancelled, message: str,
     timeout: int = 7200, cwd: Path | None = None,
@@ -100,6 +121,7 @@ def _run(
     """Poll a private job log instead of filling a pipe during long downloads."""
     _check(cancelled)
     log = folder / "process.log"
+    check_gpu = _low_vram() and "cuda" in command
     started = time.monotonic()
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     with log.open("wb") as writer, log.open("rb") as reader:
@@ -117,13 +139,17 @@ def _run(
                 _check(cancelled)
                 if time.monotonic() - started > timeout:
                     raise RuntimeError("Video emalı vaxt həddini keçdi. Daha qısa fraqment sınayın.")
+                finished = process.poll() is not None
                 block = reader.read(65536)
                 if block:
+                    if check_gpu:
+                        _check_gpu_log(tail[-256:] + block)
                     tail = (tail + block)[-65536:]
                     if update:
                         update(block)
-                if process.poll() is not None:
-                    tail = (tail + reader.read())[-65536:]
+                if finished:
+                    if len(block) == 65536:
+                        continue
                     break
                 try:
                     process.wait(timeout=0.2)
@@ -133,6 +159,9 @@ def _run(
             _stop(process)
     if process.returncode:
         if b"DERS_CUDA_FAILED" in tail:
+            if check_gpu:
+                raise RuntimeError("FaceFusion CUDA yoxlaması uğursuz oldu. NVIDIA sürücüsünü "
+                                   "yoxlayın və --face --cuda ilə yenidən qurun.")
             raise RuntimeError("FaceFusion CUDA işə düşmədi. NVIDIA sürücüsünü yoxlayın "
                                "və ya CPU üçün --face ilə yenidən qurun.")
         if b"no source face" in tail.lower():
@@ -204,8 +233,11 @@ def _size(info: dict, max_width: int = 1920, max_height: int = 1080) -> tuple[in
             w = w * num / den
     if any(int(d.get("rotation", 0)) % 180 == 90 for d in stream.get("side_data_list", [])):
         w, h = h, w
-    if (max_width, max_height) == (1920, 1080) and h > w:
-        max_width, max_height = max_height, max_width
+    if (max_width, max_height) == (1920, 1080):
+        if _low_vram():
+            max_width, max_height = 1280, 720
+        if h > w:
+            max_width, max_height = max_height, max_width
     scale = min(1.0, max_width / w, max_height / h)
     return max(2, int(w * scale) // 2 * 2), max(2, int(h * scale) // 2 * 2)
 
@@ -278,6 +310,9 @@ def _process_face(
     video: Path, audio: Path, portrait: Path | None, lip_sync: bool, folder: Path,
     info: dict, duration: float, progress: Progress, cancelled: Cancelled, lip_offset_ms: int = 0,
 ) -> Path:
+    low_vram, cuda = _low_vram(), face_cuda()
+    if low_vram and not cuda:
+        raise RuntimeError("Az VRAM rejimi üçün FaceFusion-u --face --cuda ilə quraşdırın.")
     root, python = _face_paths()
     target, image, track = folder / "presenter.mp4", folder / "portrait.png", folder / "speech.wav"
     failure = "Görüntünü üz emalı üçün hazırlamaq mümkün olmadı."
@@ -295,22 +330,26 @@ def _process_face(
         processors.append("lip_syncer")
 
     source_length = _duration(info, "video")
+    # FFmpeg rejects scientific notation (e.g. 6.0 % 0.6 yields 2.22e-16).
+    # Seek on its microsecond clock so loop boundaries restart at zero.
+    source_us = max(1, round(source_length * 1_000_000))
     length = duration if lip_sync else min(duration, source_length)
     # Cover every frame touched by the audio. Python round() rounds an even
     # half-frame down, but the final FFmpeg -t cut rounds ties up.
     frames = max(1, math.ceil(length * _FPS))
-    count = math.ceil(length / _CHUNK_SECONDS)
+    chunk_seconds = min(_CHUNK_SECONDS, 12) if low_vram else _CHUNK_SECONDS
+    count = math.ceil(length / chunk_seconds)
     segments = []
     for idx in range(count):
         first = idx * frames // count
         frame_count = (idx + 1) * frames // count - first
-        start = first / _FPS
+        seek_us = (first * 1_000_000 // _FPS) % source_us
         seconds = frame_count / _FPS
         lo, hi = 0.04 + 0.76 * idx / count, 0.04 + 0.76 * (idx + 1) / count
         mid = lo + 0.10 * (hi - lo)
         processed = folder / f"segment-{idx}.mp4"
         _run([
-            *_FFMPEG, "-ss", str(start % source_length), *_loop(video),
+            *_FFMPEG, "-ss", f"{seek_us / 1_000_000:.6f}", *_loop(video),
             "-t", str(seconds), "-map", "0:V:0", "-an", "-vf", _scale(*_size(info)),
             *_CODEC, "-crf", "16", "-map_metadata", "-1", str(target),
         ], folder=folder, cancelled=cancelled, message=failure,
@@ -329,11 +368,14 @@ def _process_face(
             "--output-video-encoder", "libx264", "--output-video-quality", "90",
             "--output-audio-volume", "0", "--log-level", "info",
         ]
-        if face_cuda():
+        if low_vram:
+            # FaceFusion 3.9.2's bundled yolo_face accepts only its 640x640 default.
+            command += ["--video-memory-strategy", "strict"]
+        if cuda:
             command += ["--execution-providers", "cuda"]
         fail_face = ("FaceFusion emalı alınmadı. Videoda bir üzün aydın göründüyünü, "
                      "quraşdırmanı və model fayllarını yoxlayın. Lazım gəlsə --face ilə təkrar qurun.")
-        device = " · CUDA" if face_cuda() else ""
+        device = " · CUDA" if cuda else ""
         title = f"FaceFusion{device} videonu emal edir ({idx+1}/{count})"
         _run(command, cwd=root, folder=folder, cancelled=cancelled, message=fail_face,
              timeout=12 * 3600, update=_progress(progress, mid, hi, title, seconds))

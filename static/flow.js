@@ -353,6 +353,7 @@ document.addEventListener('click', async e => {
   }
 });
 setDataset(datasetFrom(saved('dataset')));
-selectBackend(saved('mode') === 'local' ? 'local' : 'kaggle');
+if (new URLSearchParams(location.search).get('local') === 'mp4') selectBackend('local','mp4');
+else selectBackend(saved('mode') === 'local' ? 'local' : 'kaggle');
 stats();
 refresh();

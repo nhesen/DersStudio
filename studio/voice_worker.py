@@ -19,6 +19,28 @@ def _emit(**event):
     print("DERS:" + json.dumps(event), flush=True)
 
 
+def _cuda_oom(exc):
+    if os.environ.get("DERS_LOW_VRAM") != "1" or os.environ.get("DERS_VOICE_CPU") == "1":
+        return False
+    message = str(exc).lower()
+    return type(exc).__name__ == "OutOfMemoryError" or ("cuda" in message and "out of memory" in message)
+
+
+def _load_model(omni, name, device, dtype, offload_codec):
+    # OmniVoice 0.2.1 encodes and decodes on audio_tokenizer.device. Load on
+    # the host first so the codec never contributes to peak VRAM, even on startup.
+    model = omni.from_pretrained(name, device_map="cpu" if offload_codec else device,
+                                 dtype=dtype, load_asr=False).eval()
+    if offload_codec:
+        codec = model.audio_tokenizer
+        model.audio_tokenizer = None
+        try:
+            model.to(device)
+        finally:
+            model.audio_tokenizer = codec
+    return model
+
+
 def _prompt(model, source: Path, transcript: str, model_name: str):
     """Keep tokens in the same private folder as the recording, never in a pickle."""
     from omnivoice import VoiceClonePrompt
@@ -72,17 +94,28 @@ def _synthesize(job):
     except (ImportError, OSError, RuntimeError):
         _emit(error="Səs modulu açıla bilmədi. PyTorch və requirements-voice.txt paketlərini yoxlayın.")
         return
-    device = "cuda:0" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+    low_vram = os.environ.get("DERS_LOW_VRAM") == "1"
+    if low_vram and os.environ.get("DERS_VOICE_CPU") == "1":
+        device = "cpu"
+    elif low_vram and not torch.cuda.is_available():
+        _emit(error="Səs üçün CUDA açılmadı. NVIDIA sürücüsünü yoxlayıb RTX_Sina.cmd ilə təkrar sınayın.")
+        return
+    else:
+        device = "cuda:0" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+    offload_codec = low_vram and device == "cuda:0"
     dtype = torch.float32 if device == "cpu" else torch.float16
     engine = job["engine"]
     cached = engine == "localdoc" and (bundled / ".complete").is_file()
     name = os.environ.get(f"DERS_{engine.upper()}_MODEL") or (str(bundled) if cached else _MODELS[engine])
-    _emit(fraction=0.05, message=f"Səs modeli açılır ({device}).")
+    placement = f"{device}, səs kodeki CPU-da" if offload_codec else device
+    _emit(fraction=0.05, message=f"Səs modeli açılır ({placement}).")
     try:
-        model = OmniVoice.from_pretrained(name, device_map=device, dtype=dtype, load_asr=False).eval()
+        model = _load_model(OmniVoice, name, device, dtype, offload_codec)
     except (torch.OutOfMemoryError, MemoryError):
         raise
-    except Exception:
+    except Exception as exc:
+        if _cuda_oom(exc):
+            raise
         _emit(error="Səs modeli yüklənmədi. İnterneti, boş yaddaşı və model qovluğunu yoxlayın.")
         return
 
@@ -116,7 +149,9 @@ if __name__ == "__main__":
         _synthesize(json.load(sys.stdin))
     except Exception as exc:
         # Never send paths, prompt contents or full traces to the browser.
-        if isinstance(exc, MemoryError) or "out of memory" in str(exc).lower():
+        if _cuda_oom(exc):
+            _emit(code="cuda_oom", error="Səs modeli üçün GPU yaddaşı çatmadı.")
+        elif isinstance(exc, MemoryError) or "out of memory" in str(exc).lower():
             _emit(error="Səs modeli üçün kifayət qədər yaddaş yoxdur. Digər proqramları bağlayın.")
         else:
             _emit(error=f"Səsləndirmə alınmadı ({type(exc).__name__}). Modeli və səs nümunəsini yoxlayın.")

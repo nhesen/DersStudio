@@ -40,6 +40,10 @@ _INSTALL_ERROR = "Səs modulu hazır deyil. requirements-voice.txt paketlərini 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+class VoiceMemoryError(RuntimeError):
+    """The GPU voice job ran out of memory and can be retried on the CPU."""
+
+
 def _integer(digits: str) -> str:
     if len(digits) > len(_SCALES) * 3 or (digits.startswith("0") and len(digits) > 1):
         return " ".join(_ONES[int(d)] for d in digits)
@@ -195,6 +199,8 @@ def _run_worker(payload: dict, progress: Callable, cancelled: Callable) -> None:
                 eof = True
                 continue
             if "error" in event:
+                if event.get("code") == "cuda_oom":
+                    raise VoiceMemoryError(event["error"])
                 raise RuntimeError(event["error"])
             stage, fraction = event.get("message"), event.get("fraction")
             if (not isinstance(stage, str) or not isinstance(fraction, (float, int))
@@ -229,7 +235,9 @@ def synthesize(*, engine: str, reference: Path, transcript: str, text: str, spee
         raise RuntimeError("Sürət 0,5 ilə 2 arasında olmalıdır.")
     if cancelled():
         raise RuntimeError("Səsləndirmə dayandırıldı.")
-    chunks = split_text(normalize_text(text))
+    # Slower speech produces more audio tokens for the same number of characters.
+    limit = int(120 * min(speed, 1)) if os.environ.get("DERS_LOW_VRAM") == "1" else 280
+    chunks = split_text(normalize_text(text), limit)
     if not chunks:
         raise RuntimeError("Səsləndiriləcək mətni daxil edin.")
     if not voice_installed():

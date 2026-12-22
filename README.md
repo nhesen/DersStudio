@@ -2,6 +2,12 @@
 
 Müəllim bir dəfə öz səsini və görüntüsünü yazır. Sonrakı dərslərdə profili seçir, Azərbaycan dilində mətn daxil edir və MP3, WAV və ya danışan müəllim videosu hazırlayır. Emal üçün Kaggle GPU və ya şəxsi kompüter seçilir. Standart funksiyalar üçün ödənişli API və abunə tələb olunmur.
 
+## Windows-da qısa RTX sınağı
+
+Səs nümunəsi və avatar videosu olan şəxsi `DersStudio_Profil.zip` faylını `RTX_Sina.cmd` ilə eyni qovluğa qoyun. Profili ZIP-dən çıxarmayın. **RTX_Sina.cmd** faylını açın. İcazəniz varsa, **1** seçib “Salam, əziz tələbələr!” cümləsi ilə sınaq videosu yaradın. **2** seçimi profili kompüterə əlavə edir və öz mətninizi yazmaq üçün Studiyanı ayrıca pəncərədə açır.
+
+Bu rejim GPU yaddaşına qənaət edir. 4 GB VRAM olan kartda nəticə zəmanətli deyil. Quraşdırma, sınaq müddəti və şəxsi fayllar haqqında [təlimata baxın](docs/SETUP.md#rtx).
+
 ## Eyni Kaggle GPU sessiyasında bir neçə dərs
 
 Windows-da **Baslat.cmd** faylını açın. Şəxsi Kaggle notebookuna bir dəfə **Add Input** ilə öz profilinizi qoşun, GPU və interneti aktiv edin. **Run → Kaggle Jupyter Server → Start Session** seçin. **VSCode Compatible URL** ünvanını yalnız öz kompüterinizdə **Studiya → Kaggle GPU → Canlı sessiya** sahəsinə yapışdırıb **Qoşul** basın. Bu gizli ünvanı paylaşmayın.
