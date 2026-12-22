@@ -31,11 +31,17 @@ if globals().get("_ders_revision") != REVISION or not _ders_base.is_dir():
     _ders_video = False
 
 
-def ders(text, fmt, speed, offset, source=Path("/kaggle/input"), output=Path("/kaggle/working")):
+def ders(text, fmt, speed, offset, source=Path("/kaggle/input"), output=Path("/kaggle/working"),
+         *, job_id=None, progress=None):
     global _ders_setup, _ders_video
     movie = fmt == "mp4"
     request = dict(text=text, format=fmt, speed=speed, lip_offset_ms=offset if movie else 0)
     validate(request)
+    if job_id is not None and not re.fullmatch("[a-f0-9]{32}", job_id):
+        raise ValueError("Dərs nömrəsi düzgün deyil.")
+    destination = output / ("DersStudio_" + (job_id or uuid.uuid4().hex[:10]) + "." + fmt)
+    if destination.exists():
+        raise FileExistsError("Dərs artıq hazırlanıb.")
     with tempfile.TemporaryDirectory(dir=_ders_base) as temp:
         profile = Path(temp) / "profile"
         try:
@@ -44,12 +50,15 @@ def ders(text, fmt, speed, offset, source=Path("/kaggle/input"), output=Path("/k
             raise ValueError(f"Add Input ilə bir DərsStudio profili qoşun. {exc}") from None
         print("Profil yoxlanıldı.", flush=True)
         if _ders_setup is None or (movie and not _ders_video):
+            if progress:
+                progress("prepare")
             print("GPU yoxlanır və modellər quraşdırılır. İnternet açıq olmalıdır.", flush=True)
             _ders_setup = prepare(_ders_base, movie)
             _ders_video = movie
         else:
             print("Hazır mühit istifadə olunur.", flush=True)
-        destination = output / ("DersStudio_" + uuid.uuid4().hex[:10] + "." + fmt)
+        if progress:
+            progress("render")
         render_prepared(request, profile, _ders_setup, destination)
     return destination
 

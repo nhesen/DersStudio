@@ -100,7 +100,7 @@ def core(py: Path):
     req = ROOT / "requirements.txt"
     mark = ROOT / ".venv" / ".dersstudio-core"
     recipe = hashlib.sha256(req.read_bytes()).hexdigest()
-    check = [py, "-I", "-c", "import fastapi, uvicorn, python_multipart, httpx"]
+    check = [py, "-I", "-c", "import fastapi, uvicorn, python_multipart, httpx, websockets.sync.client"]
     current = mark.is_file() and mark.read_bytes() == recipe.encode()
     if not current:
         install(py, "-r", req)

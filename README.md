@@ -2,11 +2,17 @@
 
 Müəllim bir dəfə öz səsini və görüntüsünü yazır. Sonrakı dərslərdə profili seçir, Azərbaycan dilində mətn daxil edir və MP3, WAV və ya danışan müəllim videosu hazırlayır. Emal üçün Kaggle GPU və ya şəxsi kompüter seçilir. Standart funksiyalar üçün ödənişli API və abunə tələb olunmur.
 
-## Kaggle GPU ilə başla
+## Eyni Kaggle GPU sessiyasında bir neçə dərs
+
+Windows-da **Baslat.cmd** faylını açın. Şəxsi Kaggle notebookuna bir dəfə **Add Input** ilə öz profilinizi qoşun, GPU və interneti aktiv edin. **Run → Kaggle Jupyter Server → Start Session** seçin. **VSCode Compatible URL** ünvanını yalnız öz kompüterinizdə **Studiya → Kaggle GPU → Canlı sessiya** sahəsinə yapışdırıb **Qoşul** basın. Bu gizli ünvanı paylaşmayın.
+
+Hər dərs üçün mətni Studiyada yazın, icazənizi təsdiqləyin və **Sessiyada video hazırla** seçin. Hazır WAV və ya MP4 **Nəticələr** bölməsinə endirilir. Notebook import etməyə ehtiyac yoxdur. Sessiyanı hər dərsdən sonra açıq saxlasanız, quraşdırılmış modullar növbəti dərsdə də istifadə olunur. İşiniz bitdikdə GPU vaxtına qənaət üçün sessiyanı Kaggle-da dayandırın. [Qoşulma və məxfilik](docs/KAGGLE.md).
+
+## Kaggle-da ayrıca iş göndərmək
 
 1. [Layihəni ZIP kimi endirin](https://github.com/nhesen/DersStudio/archive/refs/heads/main.zip) və tam açın. Windows-da **Kaggle_Baslat.cmd** faylını başladın, macOS və Linux-da `bash start.sh --kaggle` işlədin. Kaggle hesabınıza daxil olun.
 2. **Ayarlar → Girişi yoxla** seçin. Şəxsi DərsStudio datasetinizi seçin və ya profil linkini daxil edib **Saxla** basın.
-3. **Yeni dərs → Kaggle GPU** bölməsində mətni yazın. MP4 ilə dodaq hərəkətləri uyğunlaşdırılır, WAV yalnız səsi yaradır. İcazəni təsdiqləyib başlayın. Faylı **Nəticələr** bölməsindən endirin.
+3. **Yeni dərs → Kaggle GPU → Yeni iş** bölməsində mətni yazın. MP4 ilə dodaq hərəkətləri uyğunlaşdırılır, WAV yalnız səsi yaradır. İcazəni təsdiqləyib başlayın. Faylı **Nəticələr** bölməsindən endirin.
 
 Hər dərs şəxsi Kaggle işi yaradır. Növbə və quraşdırma vaxt aparır. **İzləməni dayandır** yalnız kompüterdə izləməni saxlayır. Uzaq işi Kaggle-da dayandırın. Mətn və nəticə Kaggle hesabında qala bilər. [Profil hazırlığı, məxfilik və GPU təlimatı](docs/KAGGLE.md).
 

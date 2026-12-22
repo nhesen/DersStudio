@@ -31,11 +31,12 @@ function connections() {
   const ref = datasetFrom($('cloudDataset').value);
   $('datasetName').textContent = ref || 'Şəxsi dataset';
   $('datasetState').textContent = ref ? 'Seçilib' : 'Əlavə et';
-  $('connection').textContent = account ? 'Qoşulub' : 'Giriş';
-  $('connection').classList.toggle('ok',!!account);
-  $('accountName').textContent = account ? '@' + account.username : 'NVIDIA T4 ×2';
-  $('gpuState').textContent = account ? 'Qoşulub' : 'Yoxla';
-  document.querySelector('.hero').classList.toggle('connected',!!account);
+  const live = state.live?.connected;
+  $('connection').textContent = live ? 'Canlı sessiya' : account ? 'Qoşulub' : 'Giriş';
+  $('connection').classList.toggle('ok',!!(live || account));
+  $('accountName').textContent = live ? state.live.gpu : account ? '@' + account.username : 'NVIDIA T4 ×2';
+  $('gpuState').textContent = live ? 'Canlı sessiya' : account ? 'Qoşulub' : 'Yoxla';
+  document.querySelector('.hero').classList.toggle('connected',!!(live || account));
   $('localName').textContent = state.tools.voice ? 'LocalDoc' : 'FFmpeg';
   $('localState').textContent = state.tools.ffmpeg ? 'Aktivdir' : 'Quraşdır';
   $('localState').classList.toggle('ok',!!state.tools.ffmpeg);
@@ -70,7 +71,14 @@ async function checkAccount() {
     connections();
   }
 }
-$('checkAccount').onclick = $('gpuState').onclick = $('checkHome').onclick = checkAccount;
+$('checkAccount').onclick = checkAccount;
+$('gpuState').onclick = $('checkHome').onclick = () => {
+  if (!state.live?.connected) return checkAccount();
+  $('liveMode').checked = true;
+  $('permission').checked = false;
+  selectBackend('kaggle');
+  location.hash = '#studio';
+};
 $('profileSettings').onsubmit = e => {
   e.preventDefault();
   const val = $('dataset').value.trim(), ref = datasetFrom(val);
@@ -103,9 +111,65 @@ $('contrast').onclick = () => {
   contrast(on);
   save('contrast', on ? '1' : '0');
 };
+let liveBusy = false, editorTouched = false;
+$('produce').addEventListener('input', () => { editorTouched = true; }, {once:true});
+function cloudControls() {
+  const live = liveMode(), connected = !!state.live?.connected;
+  const batch = cloudMode() && !live;
+  show('batchPanel',batch);
+  show('notebookPanel',batch);
+  $('cloudDataset').required = batch;
+  show('livePanel',live);
+  show('liveSetup',!connected);
+  show('liveSession',connected);
+  $('kaggleMode').classList.toggle('connected',connected);
+  $('liveGpu').textContent = connected ? 'Qoşulub · ' + (state.live.gpu || 'Kaggle GPU') : '';
+  $('liveUrl').disabled = !live || connected || liveBusy;
+  if ($('liveUrl').disabled) $('liveUrl').value = '';
+  $('liveConnect').disabled = $('liveUrl').disabled || !state.token;
+  $('liveConnect').textContent = liveBusy && !connected ? 'Gözləyin…' : 'Qoşul';
+  $('liveDisconnect').disabled = liveBusy || submitting || !!state.active;
+}
+for (const input of all('[name=kaggleMode]')) input.onchange = () => {
+  $('permission').checked = false;
+  show('liveError',false);
+  controls();
+};
+window.addEventListener('pagehide', () => { $('liveUrl').value = ''; });
+window.addEventListener('hashchange', () => { $('liveUrl').value = ''; });
+async function changeSession(connect) {
+  if (!liveMode() || liveBusy || !state.token) return;
+  let body;
+  if (connect) {
+    if (!$('liveUrl').value.trim()) return $('liveUrl').focus();
+    body = new FormData();
+    body.append('url',$('liveUrl').value.trim());
+  }
+  liveBusy = true;
+  $('permission').checked = false;
+  show('liveError',false);
+  controls();
+  try {
+    const result = await api('kaggle/live/' + (connect ? 'connect' : 'disconnect'),'POST',body);
+    state.live = {connected:connect && !!result.connected, gpu:connect ? result.gpu : ''};
+    toast(connect ? 'Kaggle sessiyasına qoşuldunuz.' : 'Bağlantı kəsildi. GPU sessiyasını Kaggle-da ayrıca dayandırın.');
+  } catch (err) {
+    $('liveError').textContent = /https?:|[?=]/i.test(err.message) ? 'Bağlantı alınmadı. Sessiyanı Kaggle-da yoxlayın.' : err.message;
+    show('liveError',true);
+    if (!err.status || [403,409].includes(err.status)) await refresh();
+  } finally {
+    liveBusy = false;
+    connections();
+    controls();
+  }
+}
+$('liveForm').onsubmit = event => {
+  event.preventDefault();
+  return changeSession(true);
+};
+$('liveDisconnect').onclick = () => changeSession(false);
 function selectBackend(mode, fmt) {
   const cloud = mode === 'kaggle';
-  show('notebookPanel',cloud);
   const previous = $('produce').dataset.mode;
   if (previous !== mode) {
     if (previous === 'kaggle') cloudFormat = format();
@@ -196,26 +260,28 @@ $('exportNotebook').onclick = async () => {
   } finally { button.disabled = false; }
 };
 async function submitCloud() {
-  const dataset = datasetFrom($('cloudDataset').value);
-  if (!dataset) {
+  const live = liveMode(), dataset = live ? '' : datasetFrom($('cloudDataset').value);
+  if (live && !state.live?.connected) return toast('Əvvəlcə Kaggle sessiyasına qoşulun.');
+  if (!live && !dataset) {
     $('cloudDataset').focus();
     return toast('Şəxsi Kaggle datasetinin linkini daxil edin.');
   }
   if (!$('script').value.trim()) return toast('Dərs mətnini daxil edin.');
   const body = cloudInputs();
   body.append('name',$('lesson').value);
-  body.append('dataset',dataset);
+  if (!live) body.append('dataset',dataset);
   body.append('consent',$('permission').checked);
   submitting = true;
   controls();
   try {
-    const job = await api('kaggle/jobs','POST',body);
+    const job = await api(live ? 'kaggle/live/jobs' : 'kaggle/jobs','POST',body);
     state.active = activeView = job.id;
-    setDataset(dataset,false);
+    if (live) $('permission').checked = false;
+    else setDataset(dataset,false);
     if (await refresh()) $('progresscard').scrollIntoView({behavior:'smooth',block:'center'});
   } catch (err) {
     toast(err.message);
-    if (!err.status || [403,409].includes(err.status)) await refresh();
+    if (live || !err.status || [403,409].includes(err.status)) await refresh();
   } finally { submitting = false; controls(); }
 }
 async function packProfile(button) {

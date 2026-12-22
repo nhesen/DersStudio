@@ -43,6 +43,7 @@ let state = {profiles:[], jobs:[], tools:{}}, notification, poll, activeView;
 let profileId, submitting = false, stateVersion = 0;
 const profile = () => state.profiles.find(p => p.id === $('profile').value);
 const cloudMode = () => $('produce').elements.backend.value === 'kaggle';
+const liveMode = () => cloudMode() && $('liveMode').checked;
 const format = () => $('produce').elements.format.value;
 const lipSyncEnabled = () => format() === 'mp4' && $('engine').value !== 'original' && $('lips').checked;
 const asset = (p, key) => '/api/profiles/' + p.id + '/' + key;
@@ -209,7 +210,7 @@ function controls() {
   show('gpuPanel',cloud);
   show('localPanel',!cloud);
   show('cloudSync',cloud && format() === 'mp4');
-  $('cloudDataset').required = cloud;
+  cloudControls();
   $('permissionText').textContent = cloud ? 'Mətnin şəxsi Kaggle hesabına göndərilməsinə, səs və görüntüdən istifadəyə icazəm var.' :
     'Bu materiallardan istifadə üçün icazəm var.';
   document.querySelector('[name=format][value=mp3]').parentElement.hidden = cloud;
@@ -220,12 +221,13 @@ function controls() {
     $('script').required = true;
     show('writing',true);
     show('speedbox',true);
-    $('help').textContent = format() === 'mp4' ?
+    $('help').textContent = liveMode() ? 'İlk dərsdə modellər yüklənir. Növbəti dərslər üçün sessiyanı açıq saxlayın.' : format() === 'mp4' ?
       'Şəxsi Kaggle tapşırığı səsi yaradır və dodaqları videoya uyğunlaşdırır.' :
       'Şəxsi Kaggle tapşırığı yalnız səsi hazırlayır.';
-    $('generate').disabled = !state.token || submitting || !!state.active;
+    $('generate').disabled = !state.token || submitting || !!state.active || (liveMode() && (!state.live?.connected || liveBusy));
     $('generate').querySelector('span').textContent = submitting ? 'Göndərilir…' : state.active ?
-      'Dərs hazırlanır…' : format() === 'mp4' ? 'Kaggle-da video hazırla' : 'Kaggle-da səsləndir';
+      'Dərs hazırlanır…' : liveMode() ? (format() === 'mp4' ? 'Sessiyada video hazırla' : 'Sessiyada səsləndir') :
+      format() === 'mp4' ? 'Kaggle-da video hazırla' : 'Kaggle-da səsləndir';
     return;
   }
   const mode = $('engine').value, original = mode === 'original', upload = mode === 'upload';
@@ -446,10 +448,16 @@ function profileCard(p) {
 }
 function jobCard(j) {
   const running = j.status === 'running', ready = j.status === 'done';
+  const kaggle = ['kaggle','kaggle_live'].includes(j.engine);
   const url = '/api/jobs/' + j.id + '/file', tag = j.format === 'mp4' ? 'video' : 'audio';
   let output = '';
   if (running) output = '<progress max="100" value="' + j.progress + '"></progress><button type="button" class="link danger" data-stop="' + j.id + '">Dayandır</button>';
-  if (running && j.engine === 'kaggle') output = '<progress aria-label="Kaggle işi"></progress><button type="button" class="link danger" data-stop="' + j.id + '">İzləməni dayandır</button><p>Bu düymə yalnız izləməni dayandırır. GPU işini Kaggle-da dayandırın.</p>';
+  if (running && kaggle) {
+    output = '<progress aria-label="Kaggle işi"></progress>' +
+      '<button type="button" class="link danger" data-stop="' + j.id + '">İzləməni dayandır</button><p>' +
+      (j.engine === 'kaggle_live' ? 'İzləməni bərpa etmək olmur. GPU sessiyasını Kaggle-da ayrıca dayandırın.' :
+        'Bu düymə yalnız izləməni dayandırır. GPU işini Kaggle-da dayandırın.') + '</p>';
+  }
   if (ready) {
     output = '<' + tag + ' preload="none" playsinline controls src="' + url + '"></' + tag + '>' +
       '<div class="row actions"><p>' + clock(j.duration) + ' · ' + (j.size/1048576).toFixed(2) + ' MB</p>' +
@@ -463,7 +471,7 @@ function jobCard(j) {
       (!running && !ready ? '<button type="button" class="btn" data-resume="' + j.id + '">İzləməni bərpa et</button>' : '') + '</div>';
   }
   return '<div class="row"><h3>' + esc(j.name) + '</h3><span class="tag">' +
-    (running && j.engine !== 'kaggle' ? j.progress + '%' : j.format.toUpperCase()) + '</span></div><div><p>' +
+    (running && !kaggle ? j.progress + '%' : j.format.toUpperCase()) + '</span></div><div><p>' +
     (j.profile ? esc(j.profile) + ' · ' : '') + new Date(j.created).toLocaleString('az-AZ') + '</p><p class="' +
     (j.status === 'error' ? 'bad' : '') + '">' + esc(j.message) + '</p></div>' + output;
 }
@@ -513,6 +521,8 @@ async function refresh(preferred) {
   const first = !state.token;
   const selected = preferred ?? $('profile').value;
   state = next;
+  if (first && state.live?.connected && cloudMode() && !editorTouched &&
+      !$('lesson').value && !$('script').value && !$('permission').checked) $('liveMode').checked = true;
   const choices = state.profiles.map(p => new Option(p.name,p.id));
   $('profile').replaceChildren(new Option(choices.length ? 'Profilsiz' : 'Profil seçilməyib',''),...choices);
   $('profile').value = state.profiles.some(p => p.id === selected) ? selected :
@@ -575,7 +585,8 @@ document.addEventListener('click', async event => {
     }
     if (stop) {
       await api('jobs/' + stop + '/cancel','POST');
-      toast(state.jobs.find(j => j.id === stop)?.engine === 'kaggle' ? 'İzləmə dayandırılır. GPU-nu Kaggle-da dayandırın.' : 'Emal dayandırılır.');
+      toast(['kaggle','kaggle_live'].includes(state.jobs.find(j => j.id === stop)?.engine) ?
+        'İzləmə dayandırılır. GPU-nu Kaggle-da dayandırın.' : 'Emal dayandırılır.');
     }
   } catch (err) { toast(err.message); }
 });

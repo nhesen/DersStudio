@@ -7,13 +7,116 @@ from playwright.sync_api import expect, sync_playwright
 from browser_smoke import chromium_path, server, submit
 
 
+def exercise_live(page, state):
+    secret = "https://example.invalid/?token=private-live-fixture"
+    connections = []
+    submissions = []
+    key = "c" * 32
+    job = dict(id=key, name="Canlı dərs", status="running", engine="kaggle_live",
+               created=2, progress=0, format="mp4", message="Səs hazırlanır")
+
+    def connect(route):
+        connections.append(route.request.post_data_buffer)
+        if len(connections) == 1:
+            return route.fulfill(status=400, json={"detail": "Sessiya açılmadı."})
+        state["live"] = {"connected": True, "gpu": "Tesla T4"}
+        route.fulfill(json=state["live"])
+
+    def disconnect(route):
+        assert not route.request.post_data_buffer
+        state["live"] = {"connected": False, "gpu": ""}
+        route.fulfill(json=state["live"])
+
+    def run(route):
+        submissions.append(route.request.post_data_buffer)
+        state["active"] = key
+        state["jobs"].insert(0, job)
+        route.fulfill(json={"id": key})
+
+    def cancel(route):
+        state["active"] = None
+        job.update(status="stopped", message="İzləmə dayandı.")
+        route.fulfill(json={"ok": True})
+
+    page.route("**/api/kaggle/live/connect", connect)
+    page.route("**/api/kaggle/live/disconnect", disconnect)
+    page.route("**/api/kaggle/live/jobs", run)
+    page.route("**/api/jobs/" + key, lambda route: route.fulfill(json=job))
+    page.route("**/api/jobs/" + key + "/cancel", cancel)
+    page.locator('nav [href="#studio"]').click()
+    page.locator("#permission").check()
+    page.locator("#liveMode").check()
+    expect(page.locator("#permission")).not_to_be_checked()
+    expect(page.locator("#cloudDataset")).to_be_hidden()
+    expect(page.locator("#notebookPanel")).to_be_hidden()
+    expect(page.locator("#generate")).to_be_disabled()
+    field = page.locator("#liveUrl")
+    expect(field).to_have_attribute("type", "password")
+    expect(field).to_have_attribute("autocomplete", "off")
+    field.fill(secret)
+    field.press("Enter")
+    expect(page.locator("#liveError")).to_have_text("Sessiya açılmadı.")
+    expect(field).to_have_value("")
+    page.set_viewport_size({"width": 320, "height": 820})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    field.fill(secret)
+    submit(page, "/api/kaggle/live/connect", "#liveConnect")
+    expect(field).to_have_value("")
+    expect(page.locator("#liveGpu")).to_contain_text("Tesla T4")
+    expect(page.locator("#liveError")).to_be_hidden()
+    expect(page.locator("#gpuState")).to_have_text("Canlı sessiya")
+    assert len(connections) == 2 and all(secret.encode() in body and
+        body.count(b'Content-Disposition: form-data;') == 1 for body in connections)
+    assert "private-live-fixture" not in page.content() + page.evaluate("JSON.stringify([localStorage,sessionStorage])")
+
+    # A page reload can read connection status without receiving the URL.
+    page.reload()
+    expect(page.locator("#liveMode")).to_be_checked()
+    expect(page.locator("#liveGpu")).to_contain_text("Tesla T4")
+    page.locator("#lesson").fill("Canlı dərs")
+    page.locator("#script").fill("  ")
+    page.locator("#cloudOffset").select_option("80")
+    page.locator("#speed").press("ArrowLeft")
+    page.locator("#permission").check()
+    page.locator("#generate").click()
+    expect(page.locator("#toast")).to_contain_text("Dərs mətnini")
+    page.locator("#script").fill("Salam, uşaqlar!")
+    page.locator("#permission").uncheck()
+    expect(page.locator("#permission:invalid")).to_have_count(1)
+    page.locator("#generate").click()
+    assert submissions == []
+    page.locator("#permission").check()
+    submit(page, "/api/kaggle/live/jobs", "#generate")
+    assert len(submissions) == 1
+    body = submissions[0]
+    for name, value in {"name": "Canlı dərs", "text": "Salam, uşaqlar!", "format": "mp4",
+                        "speed": "0.95", "lip_offset_ms": "80", "consent": "true"}.items():
+        assert f'name="{name}"\r\n\r\n{value}\r\n'.encode() in body
+    assert body.count(b'Content-Disposition: form-data;') == 6
+    assert secret.encode() not in body and b"teacher/private-profile" not in body
+    expect(page.locator("#progresscard")).to_contain_text("İzləməni dayandır")
+    expect(page.locator("#progresscard progress:indeterminate")).to_have_count(1)
+    expect(page.locator("#progresscard")).not_to_contain_text("0%")
+    expect(page.locator("#liveDisconnect")).to_be_disabled()
+    submit(page, "/api/jobs/" + key + "/cancel", "#progresscard [data-stop]")
+    expect(page.locator("#progresscard")).to_contain_text("İzləmə dayandı.", timeout=7000)
+    expect(page.locator("#progresscard [data-resume], #progresscard a")).to_have_count(0)
+    expect(page.locator("#permission")).not_to_be_checked()
+    submit(page, "/api/kaggle/live/disconnect", "#liveDisconnect")
+    expect(field).to_be_visible()
+    expect(page.locator("#generate")).to_be_disabled()
+    page.locator('[name=kaggleMode][value=batch]').check()
+    expect(page.locator("#cloudDataset")).to_have_value("teacher/private-profile")
+    expect(page.locator("#exportNotebook")).to_be_visible()
+
+
 def exercise(page, url):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url)
     expect(page.locator("#recent button")).to_have_count(3)
     expect(page.locator(".hero")).to_have_css("display", "flex")
-    # The local server and assets are real. Only account and job responses are simulated.
+    # The local server and assets are real. Kaggle account, session and job responses are simulated.
     page.route("**/api/kaggle/account", lambda route: route.fulfill(
         json={"username": "teacher", "remaining_hours": 3.0, "datasets": ["teacher/private-profile"]}))
     page.locator("#checkHome").click()
@@ -28,6 +131,7 @@ def exercise(page, url):
     page.locator("#profileSettings button").click()
     page.reload()
     page.locator('#gpuSettings [data-mode="mp4"]').click()
+    expect(page.locator('[name=kaggleMode][value=batch]')).to_be_checked()
     expect(page.locator("#cloudDataset")).to_have_value("teacher/private-profile")
     expect(page.locator("#localPanel")).to_be_hidden()
     expect(page.locator("#cloudOffset")).to_be_visible()
@@ -93,6 +197,8 @@ def exercise(page, url):
     expect(page.locator("#noMatch")).to_be_visible()
     page.locator("#filter").fill("Mətn")
     expect(page.locator("#noMatch")).to_be_hidden()
+    exercise_live(page, state)
+    assert len(submitted) == 1
     for width in (1363, 1024, 820, 768, 393, 360, 320):
         page.set_viewport_size({"width": width, "height": 820})
         for tab in ("home", "studio", "profiles", "results", "setup"):
@@ -104,10 +210,11 @@ def exercise(page, url):
     expect(page.locator("#cloudSync")).to_be_hidden()
     expect(page.locator("#permission")).not_to_be_checked()
     page.locator('[name="backend"][value="local"]').check()
+    expect(page.locator("#kaggleMode")).to_be_hidden()
     expect(page.locator("#notebookPanel")).to_be_hidden()
     expect(page.locator("#localPanel")).to_be_visible()
     expect(page.locator("#cloudDataset")).to_be_hidden()
-    expect(page.locator("#script")).to_have_value("Salam, əziz tələbələr!")
+    expect(page.locator("#script")).to_have_value("Salam, uşaqlar!")
     assert not errors, errors
 
 
@@ -116,6 +223,6 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(headless=True, executable_path=chromium_path())
         try:
             exercise(browser.new_page(base_url=url), url)
-            print("Account, dataset, local notebook download, consent, cloud request, resume, search and 35 viewport checks OK")
+            print("Account, dataset, local notebook download, consent, cloud request, resume, live session, search and 35 viewport checks OK")
         finally:
             browser.close()

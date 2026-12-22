@@ -51,7 +51,7 @@ Dodaqlar bir kadr tez hərəkət edirsə, əmrə `--lip-offset-ms 40` əlavə ed
 
 | Linux, CPU | Nəticə |
 |---|---|
-| Avtomatik testlər | 65 test keçdi |
+| Avtomatik testlər | 116 test keçdi |
 | Chromium | Profil, səhifənin yenilənməsi, dodaqların vaxt seçimi, MP4, MP3 və WAV endirməsi, dar ekran |
 | Brauzer yazısı | Süni kamera və mikrofon, WebM videodan səsin ayrılması, ayrıca səs yazısı |
 | LocalDoc | Süni istinad səsi, Azərbaycan dilində qısa mətn, 24 kHz mono WAV |
@@ -64,5 +64,7 @@ Bu ölçmələr sürət və ya oxşarlıq vədi vermir. Sınaq kompüterində 1,
 ## Kaggle bağlantısının oflayn sınağı
 
 `python -m unittest discover -v` şəxsi profilin yoxlanmasını, skriptin mətnlə təhlükəsiz yaradılmasını, GPU seçimini, növbəni, dayanmanı, yenidən qoşulmanı və WAV/MP4 nəticələrinin yoxlanmasını əhatə edir. Kaggle sorğuları və neyron modelləri təqlid edilir. Klaviaturadan giriş və GPU kvotası tələb edilmir.
+
+Canlı sessiya sınaqları eyni Python nüvəsində iki dərsin hazırlanmasını, gizli ünvanın saxlanmamasını, bağlantı kəsildikdə təkrar göndərişin qarşısının alınmasını və yalnız yoxlanmış nəticənin qəbulunu əhatə edir. Lokal Jupyter Server sınağında nüvə eyni prosesdə işlədi, GPU aşkarlanması təqlid olundu. Şəxsi Kaggle sessiyasında model emalı təsdiqlənməyib.
 
 Playwright və Chromium olan mühitdə `python tests/browser_cloud.py` hesab, şəxsi dataset seçimi, göndəriş, bərpa, axtarış və müxtəlif ekran ölçülərini yoxlayır. Canlı GPU sınağı üçün [şəxsi hesab təlimatını](KAGGLE.md) izləyin.

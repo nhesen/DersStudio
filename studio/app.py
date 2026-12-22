@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import cloud, external, media, video, voice, workflow
+from . import cloud, external, live, media, video, voice, workflow
 from .notebook import build_notebook
 from .storage import Store, home, records, safe, read, write, allocate, asset_path, output_path
 
@@ -77,7 +77,7 @@ def create_app(data_dir: Path | None = None, *, on_ready=None) -> FastAPI:
             jobs = records(store.jobs)
             # An upload can still fail before its job becomes visible.
             active = store.active if any(j["id"] == store.active for j in jobs) else None
-            return dict(token=token, profiles=profiles, jobs=jobs, active=active, tools=tools,
+            return dict(token=token, profiles=profiles, jobs=jobs, active=active, tools=tools, live=live.status(store),
                         localdoc_incomplete=voice.localdoc_incomplete(), face_cuda=video.face_cuda())
 
     @api.get("/api/voices")
@@ -137,6 +137,20 @@ def create_app(data_dir: Path | None = None, *, on_ready=None) -> FastAPI:
     @api.post("/api/kaggle/account")
     def kaggle_account():
         return cloud.account()
+
+    @api.post("/api/kaggle/live/connect")
+    def live_connect(url: str = Form(..., max_length=8500)):
+        return live.connect(store, url)
+
+    @api.post("/api/kaggle/live/disconnect")
+    def live_disconnect():
+        return live.disconnect(store)
+
+    @api.post("/api/kaggle/live/jobs")
+    def live_job(text: str = Form(...), name: str = Form(""), format: str = Form("mp4"),
+                 consent: bool = Form(False), speed: float = Form(1), lip_offset_ms: int = Form(0)):
+        return cloud.start(store, dataset=None, text=text, name=name, format=format, consent=consent,
+                           speed=speed, lip_offset_ms=lip_offset_ms, interactive=True)
 
     @api.post("/api/kaggle/notebook")
     def kaggle_notebook(text: str = Form(...), format: str = Form("mp4"),

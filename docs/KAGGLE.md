@@ -1,8 +1,23 @@
 # Kaggle GPU ilə dərs
 
-DərsStudio brauzerdə öz kompüterinizdə açılır. Hər dərs üçün hesabınızda ayrıca şəxsi Kaggle işi yaradılır. Əvvəl açdığınız notebooka dəyişiklik edilmir. Növbədə gözləmək və hər yeni iş üçün modelləri yenidən yükləmək lazım gələ bilər.
+## Canlı sessiya
 
-## İlk dəfə
+DərsStudio [Kaggle Jupyter Server](https://www.kaggle.com/docs/notebooks) vasitəsilə açıq GPU sessiyanıza qoşulur. Bu funksiya Kaggle-da eksperimentaldır. DərsStudio-da **Canlı sessiya** rejimi üçün notebook faylı yükləmək, Kaggle CLI qurmaq və ya ayrıca API açarı yaratmaq lazım deyil.
+
+1. Əvvəlki studiya pəncərəsini işiniz bitəndə bağlayın. Yeni ZIP-i ayrıca qovluğa açın. Windows-da **Baslat.cmd**, macOS və Linux-da **bash start.sh** işlədin.
+2. Öz şəxsi [notebookunuzu](https://www.kaggle.com/code/new) açın. **Private** olmasını yoxlayın. **Add Input** ilə bir DərsStudio profili qoşun. Sonrakı sessiyalarda həmin notebooku yenidən aça bilərsiniz. Qoşulmuş profil varsa onu təkrar əlavə etməyin.
+3. İnterneti aktivləşdirin, **Settings → Accelerator → GPU T4 x2** seçin. **Run → Kaggle Jupyter Server** bölməsindən sessiyanı başladın. GPU ayrıldıqdan sonra **Manually Connect → VSCode Compatible URL** ünvanını köçürün.
+4. DərsStudio-da **Studiya → Kaggle GPU → Canlı sessiya** seçin, ünvanı yapışdırıb **Qoşul** basın. Proqram bu sessiyada öz Python nüvəsini açır və GPU-nun adını yoxlayır. **Ayarlar** bölməsindəki dataset seçimi yalnız **Yeni iş** rejiminə aiddir.
+5. Mətni yazın, formatı seçin, icazəni təsdiqləyin və **Sessiyada video hazırla** və ya **Sessiyada səsləndir** basın. Proqramı açıq saxlayın. MP4 və WAV faylları əvvəlcə Kaggle-da `/kaggle/working` qovluğuna yazılır, sonra DərsStudio onları endirib yoxlayır. **Nəticələr** bölməsindən faylı açın.
+6. Növbəti dərs üçün mətni dəyişin və əməliyyatı təkrarlayın. Eyni bağlantıda quraşdırılmış modullar saxlanılır. WAV-dan MP4-ə ilk keçiddə üz emalı da quraşdırılır. GPU kvotası və sessiya müddəti Kaggle tərəfindən idarə olunur.
+
+**Ünvan məxfidir.** Bu ünvan sessiyada kod işlətməyə və faylları oxumağa imkan verir. Yalnız özünüzün açdığınız şəxsi sessiyadan istifadə edin. Ünvanı mesaj, şəkil və ya repoda paylaşmayın, brauzerdə yadda saxlamayın. DərsStudio sessiya ünvanını tətbiqin yaddaşında müvəqqəti saxlayır. Proqramı yenidən açanda və ya sessiya bitəndə yenidən qoşulun.
+
+**İzləməni dayandır** yalnız kompüterdə izləməni saxlayır. Canlı işi yenidən izləmək olmur. Bağlantı kəsilərsə, dərsi yenidən göndərməzdən əvvəl notebookun **Output** bölməsində `DersStudio_…` faylını yoxlayın. **Bağlantını kəs** düyməsi Kaggle GPU sessiyasını bağlamır. İşiniz bitəndə Kaggle-da **Stop Session** seçin.
+
+## Yeni iş
+
+DərsStudio hər dərs üçün hesabınızda ayrıca şəxsi Kaggle işi yaradır. Bu rejimdə açıq notebook tələb olunmur. Növbədə gözləmək və hər yeni iş üçün modelləri yenidən yükləmək lazım gələ bilər.
 
 1. Layihənin ZIP faylını tam açın. Windows 10/11 x64-də **Kaggle_Baslat.cmd** faylını başladın. macOS və Linux-da [əsas tələbləri](SETUP.md) quraşdırıb `bash start.sh --kaggle` işlədin. Yerli kompüterə tətbiq, FFmpeg və [Kaggle CLI](https://github.com/Kaggle/kaggle-cli) quraşdırılır. Bu rejimdə kompüterin öz GPU-su tələb olunmur.
 2. Brauzerdə müəllimin şəxsi profilini saxladığınız Kaggle hesabına daxil olun. Əvvəl giriş etmisinizsə, proqram mövcud girişi istifadə edə bilər. Tətbiq açılmasa, terminaldakı ünvanı yoxlayın. Standart ünvan [127.0.0.1:8765](http://127.0.0.1:8765)-dir.
@@ -10,11 +25,11 @@ DərsStudio brauzerdə öz kompüterinizdə açılır. Hər dərs üçün hesab�
 4. **Yeni dərs** açın. **Kaggle GPU** rejimində bir-iki cümlə yazın. **Nümunə** düyməsi “Salam, əziz tələbələr!” yazır. Əvvəl səsi dinləmək üçün **WAV**, video üçün **MP4** seçin. Sürət və dodaq sinxronunu istəyə görə dəyişin, icazəni təsdiqləyin və hazırlama düyməsinə basın.
 5. **Nəticələr** bölməsində növbəni və emalı izləyin. Fayl endiriləndən sonra onu dinləyə, izləyə və saxlaya bilərsiniz. Eyni profillə növbəti sınaq üçün mətni dəyişin.
 
-## İş növbədə qalırsa
+## Yeni iş növbədə qalırsa
 
 **Queued** görünəndə Kaggle hələ işi başlatmayıb. Mətni qısaltmaq bu gözləmə müddətini dəyişmir. **Running** görünürsə, cari işi izləyin. **Complete** görünürsə, **Nəticələr** bölməsini yoxlayın.
 
-Eyni sessiyada bir neçə mətn sınamaq üçün studiyada **Notebook endir** seçin. Bu düymə redaktordakı hazırkı mətni, sürəti, formatı və dodaq vaxtını `.ipynb` faylına yazır. Müəllimin səsi, videosu, dataset ünvanı və hesab açarı fayla daxil edilmir. Endirmə yeni GPU işi başlatmır.
+Mətnləri DərsStudio-dan göndərmək üçün yuxarıdakı **Canlı sessiya** rejimini seçin. Kodu Kaggle redaktorunda əl ilə işlətmək üçün **Notebook endir** seçə bilərsiniz. Bu düymə redaktordakı hazırkı mətni, sürəti, formatı və dodaq vaxtını `.ipynb` faylına yazır. Müəllimin səsi, videosu, dataset ünvanı və hesab açarı fayla daxil edilmir. Endirmə yeni GPU işi başlatmır.
 
 1. Əvvəlki işi davam etdirmək istəmirsinizsə, Kaggle-da **View Active Events** bölməsində həmin işin adını yoxlayıb **⋮ → Stop Session** seçin. İşin dayandığını təsdiqləyin. Eyni dərsi paralel başlatmayın.
 2. [Yeni notebook](https://www.kaggle.com/code/new) açın, **Private** saxlayın və **File → Import Notebook** ilə endirdiyiniz faylı seçin. **Add Input** ilə öz hesabınızdakı şəxsi DərsStudio profilini qoşun. Bu rejimdə məxfiliyi özünüz yoxlayın.
@@ -31,7 +46,7 @@ Eyni sessiyada bir neçə mətn sınamaq üçün studiyada **Notebook endir** se
 | `DersStudio_Ses.wav` | 3–15 saniyəlik PCM WAV |
 | `DersStudio_Avatar.mp4` | Yalnız MP4 çıxışı üçün müəllimin videosu. Səsi istifadə olunmur. |
 
-## Məxfilik və GPU vaxtı
+## Yeni iş rejimində məxfilik və GPU vaxtı
 
 - Göndərişdən əvvəl hesab sahibi və datasetin **Private** olması yoxlanır. Hesab açarınızı mətnə, profilə, koda və çata yazmayın. Başqa şəxslə paylaşılmış dataset və ya hesab istifadə etməyin.
 - GPU tapşırığına dərs mətni, format, sürət və vaxt düzəlişi əlavə edilir. Kaggle həmin şəxsi datasetdən oxuyur. Skript, mətn, iş qeydləri və nəticə hesabda qala bilər. **Yerli nüsxəni sil** yalnız kompüterdəki nüsxəni silir. Uzaq işi və profili ayrıca Kaggle-dan idarə edin.

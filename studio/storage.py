@@ -118,6 +118,8 @@ class Store:
         self.active = None
         self.audio_source = None
         self.thread = None
+        self.live = None
+        self.connecting = False
         for parent in (self.profiles, self.jobs):
             parent.mkdir(mode=0o700, parents=True, exist_ok=True)
 
@@ -154,3 +156,4 @@ class Store:
                 self.stop.set()
                 if self.thread and self.thread.is_alive():
                     self.thread.join()
+                self.live = None

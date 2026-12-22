@@ -62,6 +62,7 @@
  </section>
  <section id="studio" class="page" hidden>
   <header><div><a href="#home" class="kicker">STUDİYA</a><h1>Yeni dərs</h1></div><button data-new class="btn"><i data-i="plus"></i>Yeni profil</button></header>
+  <form id="liveForm" autocomplete="off"></form>
   <form id="produce">
    <div class="columns">
     <div class="stack">
@@ -126,9 +127,35 @@
       <label><input type="radio" name="backend" value="local"><span>Bu kompüter</span></label>
      </div>
      <div id="gpuPanel">
-      <div class="row"><label class="caption" for="cloudDataset">Şəxsi Kaggle profili</label><a class="link" href="#setup">Ayarlar</a></div>
-      <input class="url" id="cloudDataset" placeholder="istifadəçi/profil" maxlength="250" autocomplete="off" spellcheck="false">
-      <p>Ayarlarda profil seçin və ya dataset linkini daxil edin.</p>
+      <div class="switch" id="kaggleMode" role="radiogroup" aria-label="Kaggle iş rejimi">
+       <label><input type="radio" name="kaggleMode" value="batch" checked><span>Yeni iş</span></label>
+       <label><input type="radio" name="kaggleMode" value="live" id="liveMode"><span>Canlı sessiya</span></label>
+      </div>
+      <div id="batchPanel">
+       <div class="row"><label class="caption" for="cloudDataset">Şəxsi Kaggle profili</label><a class="link" href="#setup">Ayarlar</a></div>
+       <input class="url" id="cloudDataset" placeholder="istifadəçi/profil" maxlength="250" autocomplete="off" spellcheck="false">
+       <p>Ayarlarda profil seçin və ya dataset linkini daxil edin.</p>
+      </div>
+      <div id="livePanel" hidden>
+       <div id="liveSetup">
+        <ol>
+         <li><a href="https://www.kaggle.com/code/new" target="_blank" rel="noopener noreferrer">Kaggle-da notebook açın ↗</a> və <b>Private</b> saxlayın. <b>Add Input</b> ilə müəllimin şəxsi datasetini qoşun.</li>
+         <li><b>Settings</b> bölməsində <b>GPU T4 ×2</b> seçin və interneti aktiv edin.</li>
+         <li><b>Run → Kaggle Jupyter Server</b> bölməsində <b>Start Session</b> seçin və <b>VSCode Compatible URL</b> ünvanını köçürün.</li>
+        </ol>
+        <label class="caption" for="liveUrl">VSCode Compatible URL</label>
+        <div class="row">
+         <input form="liveForm" class="url" type="password" id="liveUrl" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Ünvanı yapışdırın" maxlength="8500" aria-describedby="livePrivacy" required>
+         <button form="liveForm" class="btn" id="liveConnect" type="submit">Qoşul</button>
+        </div>
+        <p id="livePrivacy"><i data-i="shield"></i>Bu ünvan sessiyanıza giriş verir. Heç kimlə paylaşmayın.</p>
+       </div>
+       <div id="liveSession" hidden>
+        <div class="row"><b id="liveGpu" role="status"></b><button type="button" class="link" id="liveDisconnect">Bağlantını kəs</button></div>
+        <p>Notebook-a qoşulmuş müəllim profili istifadə olunur. Bağlantını kəssəniz də GPU işləyir. İşiniz bitəndə sessiyanı Kaggle-da dayandırın.</p>
+       </div>
+       <p class="bad" id="liveError" role="alert" hidden></p>
+      </div>
       <div class="infoStrip"><span class="round"><i data-i="audio"></i></span><span><b>LocalDoc</b><small>Azərbaycan dili</small></span></div>
      </div>
      <div id="localPanel" hidden>
@@ -188,7 +215,7 @@
 <details><summary>Profili necə qoşum?</summary>
 <p>Əvvəlki <strong>DersStudio_Profil.zip</strong> paketini artıq yükləmisinizsə, <a href="https://www.kaggle.com/datasets?my=true" target="_blank" rel="noopener noreferrer">Kaggle Datasets</a> bölməsində öz datasetinizi açıb linki kopyalayın.</p>
 <p>Yeni müəllim üçün <a href="#profiles">Profillər</a> bölməsində səs və videonu qeyd edin, “Profil ZIP” seçin. Paketi Kaggle-da yalnız <b>Private</b> olaraq yükləyin. Avatar videosu üçün profilə video əlavə edin.</p></details>
-<p>Hər sifariş şəxsi Kaggle tapşırığı yaradır. Mətn, profil və nəticə hesabınızda qalır. Başlama vaxtı növbədən və GPU kvotasından asılıdır. Hesabın açarını bura yazmayın.</p>
+<p>“Yeni iş” rejimində hər sifariş şəxsi Kaggle tapşırığı yaradır. Başlama vaxtı növbədən və GPU kvotasından asılıdır. “Canlı sessiya” üçün Studiyada notebook-a qoşulun. Hesabın açarını bura yazmayın.</p>
 <button class="btn primary" data-mode="mp4"><i data-i="plus"></i>Yeni dərs</button>
 </article>
 <article class="status"><h2>Yerli modullar</h2><p>Kaggle rejimində kompüterə yalnız FFmpeg və bağlantı proqramları lazımdır.</p><div id="tools"></div>
@@ -208,7 +235,7 @@
 <ol><li><b>Kaggle_Baslat.cmd</b> faylını açın və brauzerdə daxil olun.</li>
 <li><b>Ayarlar</b> bölməsində şəxsi müəllim datasetinin linkini saxlayın.</li>
 <li><b>Yeni dərs</b> seçib mətni yazın. MP4 ilə dodaq hərəkətləri sinxronlaşdırılır. WAV yalnız səsi hazırlayır.</li>
-<li><b>Nəticələr</b> bölməsində işi izləyin. Terminalı bağlasanız, sonra izləməni bərpa edə bilərsiniz.</li></ol>
+<li><b>Nəticələr</b> bölməsində işi izləyin. İzləməni yalnız “Yeni iş” rejimində bərpa etmək olur.</li></ol>
 <p>Yalnız sahibinin icazə verdiyi səs və videodan istifadə edin. Paylaşarkən süni intellektlə hazırlandığını göstərin.</p>
 <a href="#setup" id="goSetup" class="btn primary wide">Kaggle ayarları</a>
 </dialog>
