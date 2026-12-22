@@ -2,8 +2,9 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
-from unittest import TestCase
+from unittest import TestCase, skipUnless
 from unittest.mock import Mock, patch
 
 from scripts import bootstrap, weights
@@ -28,6 +29,60 @@ class AccelerationTests(TestCase):
         with self.assertRaisesRegex(RuntimeError, "CUDAExecutionProvider"):
             face_worker.check_cuda(ort)
         ort.InferenceSession.assert_not_called()
+
+    def test_linux_cuda_initializes_before_sandbox_for_probe_and_render(self):
+        for platform, cuda in (("linux", True), ("linux", False), ("win32", True)):
+            with self.subTest(platform=platform, cuda=cuda), patch("sys.platform", platform), \
+                 patch("ctypes.CDLL") as dll, patch.object(face_worker, "deny_new_sockets") as deny, \
+                 patch("sys.addaudithook") as audit:
+                order = []
+                dll.return_value.cuInit.side_effect = lambda flags: order.append(("init", flags)) or 0
+                deny.side_effect = lambda: order.append("filter")
+                audit.side_effect = lambda hook: order.append("audit")
+                driver = face_worker.prepare_worker(cuda)
+                if platform == "linux" and cuda:
+                    dll.assert_called_once_with("libcuda.so.1")
+                    self.assertIs(driver, dll.return_value)
+                    self.assertEqual(order, [("init", 0), "filter", "audit"])
+                else:
+                    dll.assert_not_called()
+                    self.assertEqual(order, ["filter", "audit"])
+                audit.assert_called_once_with(face_worker.no_network)
+
+    def test_failed_driver_stops_worker(self):
+        with patch("sys.platform", "linux"), patch("ctypes.CDLL") as dll, \
+             patch.object(face_worker, "deny_new_sockets") as deny:
+            dll.return_value.cuInit.return_value = 304
+            with self.assertRaisesRegex(RuntimeError, "304"):
+                face_worker.prepare_worker(True)
+            deny.assert_not_called()
+
+    @skipUnless(sys.platform.startswith("linux"), "Linux native filter")
+    def test_socket_filter_covers_existing_threads(self):
+        # Keep the irreversible filter in a separate process. No network traffic.
+        import ctypes
+        try:
+            ctypes.CDLL("libseccomp.so.2")
+        except OSError:
+            self.skipTest("No libseccomp")
+        code = """
+from concurrent.futures import ThreadPoolExecutor
+import socket
+from studio.face_worker import deny_new_sockets
+def can_open():
+    try:
+        with socket.socket():
+            return True
+    except PermissionError:
+        return False
+with ThreadPoolExecutor(max_workers=1) as pool:
+    assert pool.submit(can_open).result()
+    deny_new_sockets()
+    assert not can_open()
+    assert not pool.submit(can_open).result()
+"""
+        subprocess.run([sys.executable, "-c", code], check=True, timeout=15,
+                       cwd=Path(__file__).resolve().parents[1])
 
     def test_selection_persists_and_external_python_is_independent(self):
         py = self.root / ".face-cuda-venv" / bootstrap.PYTHON

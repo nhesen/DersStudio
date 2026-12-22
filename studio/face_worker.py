@@ -8,6 +8,18 @@ os.environ.update(OMP_NUM_THREADS="1", GRADIO_ANALYTICS_ENABLED="False",
                   HF_HUB_DISABLE_TELEMETRY="1", HF_HUB_OFFLINE="1", DO_NOT_TRACK="1")
 
 
+def init_cuda_driver():
+    """Kaggle's Linux driver needs local IPC at cuInit, before the socket filter."""
+    import ctypes as c
+    driver = c.CDLL("libcuda.so.1")
+    driver.cuInit.argtypes = [c.c_uint]
+    driver.cuInit.restype = c.c_int
+    code = driver.cuInit(0)
+    if code:
+        raise RuntimeError(f"CUDA driver initialization failed ({code})")
+    return driver
+
+
 def deny_new_sockets():
     """When libseccomp is available, also restrict native libraries in this child."""
     if not sys.platform.startswith("linux"):
@@ -20,6 +32,7 @@ def deny_new_sockets():
         return
     lib.seccomp_init.argtypes = [c.c_uint32]
     lib.seccomp_init.restype = c.c_void_p
+    lib.seccomp_attr_set.argtypes = [c.c_void_p, c.c_int, c.c_uint32]
     lib.seccomp_rule_add.argtypes = [c.c_void_p, c.c_uint32, c.c_int, c.c_uint]
     lib.seccomp_syscall_resolve_name.argtypes = [c.c_char_p]
     lib.seccomp_load.argtypes = lib.seccomp_release.argtypes = [c.c_void_p]
@@ -29,6 +42,10 @@ def deny_new_sockets():
     if not context:
         raise RuntimeError("Could not initialise local-only rendering")
     try:
+        # Apply the same rules to any helper threads created by cuInit.
+        SCMP_FLTATR_CTL_TSYNC = 4
+        if lib.seccomp_attr_set(context, SCMP_FLTATR_CTL_TSYNC, 1):
+            raise RuntimeError("Cannot synchronize offline rendering rules")
         for name in (b"socket", b"connect"):
             number = lib.seccomp_syscall_resolve_name(name)
             if number < 0 or lib.seccomp_rule_add(context, denied, number, 0):
@@ -42,6 +59,13 @@ def deny_new_sockets():
 def no_network(event, args):
     if event in {"socket.connect", "socket.getaddrinfo", "socket.sendto"}:
         raise PermissionError("Local video processing only")
+
+
+def prepare_worker(cuda):
+    driver = init_cuda_driver() if cuda and sys.platform.startswith("linux") else None
+    deny_new_sockets()
+    sys.addaudithook(no_network)
+    return driver
 
 
 def guard_silent_audio(audio):
@@ -81,13 +105,17 @@ def check_cuda(ort):
 
 
 if __name__ == "__main__":
-    deny_new_sockets()
-    sys.addaudithook(no_network)
+    cuda = "--check-cuda" in sys.argv or "cuda" in sys.argv[1:]
+    try:
+        _driver = prepare_worker(cuda)
+    except (OSError, RuntimeError) as exc:
+        print("DERS_CUDA_FAILED" if cuda else "DERS_OFFLINE_FAILED", str(exc), file=sys.stderr)
+        sys.exit(1)
     root = Path.cwd()
     sys.path.insert(0, str(root))
     import onnxruntime
     onnxruntime.disable_telemetry_events()
-    if "--check-cuda" in sys.argv or "cuda" in sys.argv[1:]:
+    if cuda:
         try:
             check_cuda(onnxruntime)
         except Exception as exc:

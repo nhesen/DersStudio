@@ -28,6 +28,12 @@ PYTHON = Path("Scripts/python.exe" if WINDOWS else "bin/python")
 KAGGLE_VERSION = "2.2.6"
 
 
+def stage(key):
+    """Machine-readable setup stages for the private Kaggle runner."""
+    if os.environ.get("DERS_SETUP_EVENTS") == "1":
+        print("DERS:stage:" + key, flush=True)
+
+
 def run(*args, cwd=ROOT):
     subprocess.run(args, check=True, cwd=cwd)
 
@@ -160,15 +166,19 @@ def voice(py: Path, cuda: bool):
         index = "cu128" if cuda else "cpu"
         packages = [s.strip() for s in req.read_text(encoding="utf-8").splitlines()
                     if s.startswith(("torch==", "torchaudio=="))]
+        stage("torch")
         install(py, "--index-url", f"https://download.pytorch.org/whl/{index}",
                 *(f"{package}+{index}" for package in packages))
+    stage("voice")
     install(py, "-r", req, "-r", ROOT / "requirements.txt")
     run(py, "-c", "import torch, torchaudio, soundfile; from omnivoice import OmniVoice")
     if cuda:
+        stage("voice_cuda")
         run(py, "-c", "import torch; torch.ones(1, device='cuda').sum().item()")
 
 
 def face(cuda=False):
+    stage("face_download")
     if not shutil.which("curl"):
         raise RuntimeError("FaceFusion üçün curl proqramı tələb olunur.")
     if not (FACE / ".dersstudio-revision").is_file():
@@ -180,6 +190,7 @@ def face(cuda=False):
         (FACE / ".dersstudio-revision").write_text(FACE_SHA)
     if (FACE / ".dersstudio-revision").read_text().strip() != FACE_SHA:
         raise RuntimeError("FaceFusion versiyası fərqlidir. docs/SETUP.md faylına baxın.")
+    stage("face_packages")
     py = environment(ROOT / (".face-cuda-venv" if cuda else ".face-venv"))
     # The upstream 3.9.2 NumPy and SciPy pins require 3.12+. Use 3.11 wheels
     # for those two dependencies only when the face environment runs 3.11.
@@ -194,10 +205,12 @@ def face(cuda=False):
         req = [s for s in req if not s.startswith("onnxruntime==")]
         req.append("onnxruntime-gpu[cuda,cudnn]==1.24.4")
     install(py, "--only-binary=:all:", *req)
+    stage("face_cli")
     run(py, "facefusion.py", "--version", cwd=FACE)
     subprocess.run([py, "facefusion.py", "headless-run", "--help"], cwd=FACE,
                    stdout=subprocess.DEVNULL, check=True)
     if cuda:
+        stage("face_cuda")
         try:
             run(py, ROOT / "studio" / "face_worker.py", "--check-cuda", cwd=FACE)
         except subprocess.CalledProcessError as exc:
@@ -234,6 +247,7 @@ def main():
                      or not (opt.voice or opt.face or opt.full)):
         parser.error("--cuda üçün Windows/Linux x64 və --voice, --face və ya --full lazımdır.")
     os.environ.update(GRADIO_ANALYTICS_ENABLED="False", HF_HUB_DISABLE_TELEMETRY="1", DO_NOT_TRACK="1")
+    stage("core")
     ensure_media()
     py = environment(ROOT / ".venv")
     core(py)
@@ -244,10 +258,13 @@ def main():
     if opt.face or opt.full:
         face_py = face(opt.cuda)
     if opt.voice or opt.full:
+        stage("voice_weights")
         prepare("voice", TOOLS / "localdoc")
     if opt.face or opt.full:
+        stage("face_weights")
         prepare("face", FACE / ".assets" / "models")
         select_face(face_py, opt.cuda)
+    stage("ready")
     print("DərsStudio hazırdır.", flush=True)
     if not opt.setup_only:
         args = ["--port", str(opt.port)]
